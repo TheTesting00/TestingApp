@@ -55,16 +55,28 @@ data class EarphoneStatus(
     val deviceName: String = "Speaker HP"
 )
 
+enum class AudioQualityMode(
+    val displayName: String,
+    val description: String
+) {
+    STUDIO_HIFI("Studio Hi-Fi", "Suara jernih, seimbang, dengan Limiter anti-pecah"),
+    PURE_LOSSLESS("Pure Direct", "Audio murni tanpa efek DSP (cocok untuk FLAC/WAV)"),
+    DEEP_BASS("Deep Bass HD", "Bass dalam bertenaga dengan vokal tetap bersih"),
+    CUSTOM("Custom Studio", "Atur manual Equalizer, Bass, Surround & Gain")
+}
+
 data class EarphoneSettings(
     val enabled: Boolean = true,
-    val autoActivateOnConnect: Boolean = true,
+    val qualityMode: AudioQualityMode = AudioQualityMode.STUDIO_HIFI,
+    val antiClippingLimiter: Boolean = true,
+    val autoActivateOnConnect: Boolean = false,
     val autoPauseOnDisconnect: Boolean = true,
     val autoPlayOnConnect: Boolean = false,
     val preset: EqPreset = EqPreset.BASS_BOOST,
     val bandValues: List<Int> = EqPreset.BASS_BOOST.bandLevels, // 5 bands, each -100..100
-    val bassBoostPercent: Int = 45,
-    val virtualizerPercent: Int = 35,
-    val loudnessGainPercent: Int = 20,
+    val bassBoostPercent: Int = 30,
+    val virtualizerPercent: Int = 25,
+    val loudnessGainPercent: Int = 15,
     val doubleTapNextTrack: Boolean = true
 )
 

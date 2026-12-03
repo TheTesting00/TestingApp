@@ -334,10 +334,12 @@ class MainActivity : ComponentActivity() {
                         AppScreen.SETTINGS -> {
                             SettingsScreen(
                                 audioFilter = audioFilter,
+                                earphoneSettings = earphoneSettings,
                                 hiddenCount = hiddenSmallAudioCount,
                                 totalCount = allSongs.size,
                                 onBack = { currentScreen = AppScreen.LIBRARY },
                                 onUpdateAudioFilter = vm::updateAudioFilter,
+                                onUpdateEarphoneSettings = vm::updateEarphoneSettings,
                                 onOpenEarphoneStudio = { currentScreen = AppScreen.EARPHONE },
                                 onOpenTheme = { currentScreen = AppScreen.THEME },
                                 onOpenTimer = { showSleepTimerDialog = true },

@@ -11,6 +11,7 @@ import android.provider.OpenableColumns
 import com.thetesting.musicapp.model.AppAppearanceSettings
 import com.thetesting.musicapp.model.AppThemeId
 import com.thetesting.musicapp.model.AudioFilterSettings
+import com.thetesting.musicapp.model.AudioQualityMode
 import com.thetesting.musicapp.model.CollectionsData
 import com.thetesting.musicapp.model.EarphoneSettings
 import com.thetesting.musicapp.model.EqPreset
@@ -270,16 +271,20 @@ class MusicRepository(private val context: Context) {
             } else {
                 preset.bandLevels
             }
+            val qualityMode = AudioQualityMode.entries.find { it.name == obj.optString("qualityMode") }
+                ?: AudioQualityMode.STUDIO_HIFI
             EarphoneSettings(
                 enabled = obj.optBoolean("enabled", true),
-                autoActivateOnConnect = obj.optBoolean("autoActivateOnConnect", true),
+                qualityMode = qualityMode,
+                antiClippingLimiter = obj.optBoolean("antiClippingLimiter", true),
+                autoActivateOnConnect = obj.optBoolean("autoActivateOnConnect", false),
                 autoPauseOnDisconnect = obj.optBoolean("autoPauseOnDisconnect", true),
                 autoPlayOnConnect = obj.optBoolean("autoPlayOnConnect", false),
                 preset = preset,
                 bandValues = bands,
-                bassBoostPercent = obj.optInt("bassBoostPercent", 45).coerceIn(0, 100),
-                virtualizerPercent = obj.optInt("virtualizerPercent", 35).coerceIn(0, 100),
-                loudnessGainPercent = obj.optInt("loudnessGainPercent", 20).coerceIn(0, 100),
+                bassBoostPercent = obj.optInt("bassBoostPercent", 30).coerceIn(0, 100),
+                virtualizerPercent = obj.optInt("virtualizerPercent", 25).coerceIn(0, 100),
+                loudnessGainPercent = obj.optInt("loudnessGainPercent", 15).coerceIn(0, 100),
                 doubleTapNextTrack = obj.optBoolean("doubleTapNextTrack", true)
             )
         } catch (_: Exception) {
@@ -290,6 +295,8 @@ class MusicRepository(private val context: Context) {
     suspend fun saveEarphoneSettings(settings: EarphoneSettings) = withContext(Dispatchers.IO) {
         val obj = JSONObject().apply {
             put("enabled", settings.enabled)
+            put("qualityMode", settings.qualityMode.name)
+            put("antiClippingLimiter", settings.antiClippingLimiter)
             put("autoActivateOnConnect", settings.autoActivateOnConnect)
             put("autoPauseOnDisconnect", settings.autoPauseOnDisconnect)
             put("autoPlayOnConnect", settings.autoPlayOnConnect)

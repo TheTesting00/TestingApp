@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.thetesting.musicapp.model.AudioQualityMode
 import com.thetesting.musicapp.model.EarphoneConnectionType
 import com.thetesting.musicapp.model.EarphoneSettings
 import com.thetesting.musicapp.model.EarphoneStatus
@@ -175,6 +176,43 @@ fun EarphoneScreen(
                 }
             }
 
+            // Audio Quality Mode Card
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Mode Kualitas Audio",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        AudioQualityMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = settings.qualityMode == mode,
+                                onClick = {
+                                    onUpdateSettings(settings.copy(qualityMode = mode, enabled = true))
+                                },
+                                label = { Text(mode.displayName) }
+                            )
+                        }
+                    }
+                    Text(
+                        text = settings.qualityMode.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             // Connection Behavior Switches
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -186,19 +224,25 @@ fun EarphoneScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Otomatisasi Koneksi & Tombol Earphone",
+                        text = "Otomatisasi Koneksi & Proteksi Suara",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
                     SettingToggleRow(
-                        title = "Aktifkan Tuning Suara Earphone",
-                        subtitle = "Terapkan Equalizer, Bass, & Surround",
+                        title = "Aktifkan Mesin Audio Studio",
+                        subtitle = "Terapkan kualitas audio Studio Hi-Fi / EQ",
                         checked = settings.enabled,
                         onCheckedChange = { onUpdateSettings(settings.copy(enabled = it)) }
                     )
                     SettingToggleRow(
-                        title = "Aktif Otomatis Saat Earphone Konek",
-                        subtitle = "Suara tuning hanya aktif saat headset/TWS tersambung",
+                        title = "Limiter Anti-Pecah (Anti-Clipping)",
+                        subtitle = "Mencegah suara pecah/distorsi saat bass atau volume tinggi",
+                        checked = settings.antiClippingLimiter,
+                        onCheckedChange = { onUpdateSettings(settings.copy(antiClippingLimiter = it)) }
+                    )
+                    SettingToggleRow(
+                        title = "Hanya Aktif Saat Earphone Konek",
+                        subtitle = "Jika nonaktif, kualitas Studio juga aktif di speaker HP",
                         checked = settings.autoActivateOnConnect,
                         onCheckedChange = { onUpdateSettings(settings.copy(autoActivateOnConnect = it)) }
                     )
@@ -307,17 +351,23 @@ fun EarphoneScreen(
                     EffectSliderRow(
                         title = "Bass Boost",
                         value = settings.bassBoostPercent,
-                        onValueChange = { onUpdateSettings(settings.copy(bassBoostPercent = it)) }
+                        onValueChange = {
+                            onUpdateSettings(settings.copy(qualityMode = AudioQualityMode.CUSTOM, bassBoostPercent = it))
+                        }
                     )
                     EffectSliderRow(
                         title = "Surround / 3D Virtualizer",
                         value = settings.virtualizerPercent,
-                        onValueChange = { onUpdateSettings(settings.copy(virtualizerPercent = it)) }
+                        onValueChange = {
+                            onUpdateSettings(settings.copy(qualityMode = AudioQualityMode.CUSTOM, virtualizerPercent = it))
+                        }
                     )
                     EffectSliderRow(
                         title = "Penguat Volume (Loudness Gain)",
                         value = settings.loudnessGainPercent,
-                        onValueChange = { onUpdateSettings(settings.copy(loudnessGainPercent = it)) }
+                        onValueChange = {
+                            onUpdateSettings(settings.copy(qualityMode = AudioQualityMode.CUSTOM, loudnessGainPercent = it))
+                        }
                     )
                 }
             }

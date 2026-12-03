@@ -15,11 +15,15 @@ import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadata
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.media.audiofx.BassBoost
+import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
@@ -37,6 +41,7 @@ import androidx.core.app.NotificationCompat
 import com.thetesting.musicapp.MainActivity
 import com.thetesting.musicapp.R
 import com.thetesting.musicapp.data.MusicRepository
+import com.thetesting.musicapp.model.AudioQualityMode
 import com.thetesting.musicapp.model.EarphoneConnectionType
 import com.thetesting.musicapp.model.EarphoneSettings
 import com.thetesting.musicapp.model.EarphoneStatus
@@ -53,6 +58,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 data class PlaybackState(
     val currentSong: Song? = null,
@@ -66,6 +73,7 @@ data class PlaybackState(
     val sleepTimerActive: Boolean = false,
     val sleepTimerRemainingMs: Long = 0L,
     val sleepTimerUntilTrackEnd: Boolean = false,
+    val audioQualityLabel: String = "",
     val errorMessage: String? = null
 )
 
@@ -100,7 +108,42 @@ class MusicPlaybackService : Service() {
     private var bassBoost: BassBoost? = null
     private var virtualizer: Virtualizer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var dynamicsProcessing: DynamicsProcessing? = null
     private var attachedSessionId: Int = -1
+
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var resumeOnAudioFocusGain = false
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                try {
+                    mediaPlayer?.setVolume(1f, 1f)
+                } catch (_: Exception) {
+                }
+                if (resumeOnAudioFocusGain && !_playbackState.value.isPlaying) {
+                    resumeOnAudioFocusGain = false
+                    togglePlayPause()
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                if (_playbackState.value.isPlaying) {
+                    resumeOnAudioFocusGain = true
+                    pauseFromExternal()
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                try {
+                    mediaPlayer?.setVolume(0.25f, 0.25f)
+                } catch (_: Exception) {
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                resumeOnAudioFocusGain = false
+                pauseFromExternal()
+            }
+        }
+    }
 
     private var lastHeadsetClickTimeMs = 0L
 
@@ -341,6 +384,11 @@ class MusicPlaybackService : Service() {
             _playbackState.update { it.copy(isPlaying = false, positionMs = player.currentPosition.toLong()) }
             stopProgressTicker()
         } else {
+            requestAudioFocus()
+            try {
+                player.setVolume(1f, 1f)
+            } catch (_: Exception) {
+            }
             player.start()
             _playbackState.update { it.copy(isPlaying = true) }
             startProgressTicker()
@@ -580,6 +628,7 @@ class MusicPlaybackService : Service() {
             mediaPlayer = player
             attachAudioEffects(player.audioSessionId)
             applySongPlaybackParams(song)
+            requestAudioFocus()
             player.start()
             applyAudioEffects()
 
@@ -590,6 +639,7 @@ class MusicPlaybackService : Service() {
                     isPlaying = true,
                     positionMs = startMs,
                     durationMs = duration,
+                    audioQualityLabel = "",
                     errorMessage = null
                 )
             }
@@ -597,7 +647,12 @@ class MusicPlaybackService : Service() {
             updateMediaSessionState()
 
             serviceScope.launch {
+                val qualityLabel = extractAudioQualityLabel(Uri.parse(song.uri))
                 currentCoverBitmap = repository.loadCoverBitmap(song, 256)
+                _playbackState.update { state ->
+                    if (state.currentSong?.id == song.id) state.copy(audioQualityLabel = qualityLabel)
+                    else state
+                }
                 updateMediaSessionMetadata()
                 showForegroundNotification()
             }
@@ -617,6 +672,9 @@ class MusicPlaybackService : Service() {
 
     private fun applySongPlaybackParams(song: Song) {
         val player = mediaPlayer ?: return
+        val needsStretch = kotlin.math.abs(song.playbackSpeed - 1.0f) > 0.01f ||
+            kotlin.math.abs(song.playbackPitch - 1.0f) > 0.01f
+        if (!needsStretch) return
         try {
             val params = PlaybackParams()
                 .setSpeed(song.playbackSpeed.coerceIn(0.5f, 2.0f))
@@ -667,12 +725,73 @@ class MusicPlaybackService : Service() {
         } catch (_: Exception) {
             loudnessEnhancer = null
         }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                val configBuilder = DynamicsProcessing.Config.Builder(
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                    2,
+                    0,
+                    0,
+                    0,
+                    true
+                )
+                val limiter = DynamicsProcessing.Limiter(
+                    true,
+                    true,
+                    0,
+                    1.0f,
+                    60.0f,
+                    10.0f,
+                    -0.8f,
+                    0.0f
+                )
+                configBuilder.setLimiterAllChannelsTo(limiter)
+                dynamicsProcessing = DynamicsProcessing(0, sessionId, configBuilder.build())
+            } catch (_: Exception) {
+                dynamicsProcessing = null
+            }
+        }
     }
 
     private fun applyAudioEffects() {
         val settings = _earphoneSettings.value
         val connected = _earphoneStatus.value.isConnected
-        val shouldEnable = settings.enabled && (!settings.autoActivateOnConnect || connected)
+        val activeOutputAllowed = !settings.autoActivateOnConnect || connected
+        val isPureDirect = settings.qualityMode == AudioQualityMode.PURE_LOSSLESS
+        val shouldEnable = settings.enabled && activeOutputAllowed && !isPureDirect
+
+        val effectiveBands: List<Int>
+        val effectiveBass: Int
+        val effectiveVirt: Int
+        val effectiveLoudness: Int
+
+        when (settings.qualityMode) {
+            AudioQualityMode.STUDIO_HIFI -> {
+                effectiveBands = listOf(18, 8, 12, 24, 30)
+                effectiveBass = 22
+                effectiveVirt = 18
+                effectiveLoudness = 12
+            }
+            AudioQualityMode.DEEP_BASS -> {
+                effectiveBands = listOf(72, 46, 8, 18, 28)
+                effectiveBass = 55
+                effectiveVirt = 25
+                effectiveLoudness = 18
+            }
+            AudioQualityMode.PURE_LOSSLESS -> {
+                effectiveBands = listOf(0, 0, 0, 0, 0)
+                effectiveBass = 0
+                effectiveVirt = 0
+                effectiveLoudness = 0
+            }
+            AudioQualityMode.CUSTOM -> {
+                effectiveBands = settings.bandValues
+                effectiveBass = settings.bassBoostPercent
+                effectiveVirt = settings.virtualizerPercent
+                effectiveLoudness = settings.loudnessGainPercent
+            }
+        }
 
         try {
             equalizer?.let { eq ->
@@ -683,7 +802,7 @@ class MusicPlaybackService : Service() {
                     val maxLvl = range[1].toInt()
                     val bands = eq.numberOfBands.toInt()
                     for (i in 0 until bands) {
-                        val normalized = settings.bandValues.getOrElse(i) { 0 }.coerceIn(-100, 100)
+                        val normalized = effectiveBands.getOrElse(i) { 0 }.coerceIn(-100, 100)
                         val target = if (normalized >= 0) {
                             (normalized / 100f * maxLvl).toInt()
                         } else {
@@ -698,9 +817,9 @@ class MusicPlaybackService : Service() {
 
         try {
             bassBoost?.let { bb ->
-                bb.enabled = shouldEnable && settings.bassBoostPercent > 0
+                bb.enabled = shouldEnable && effectiveBass > 0
                 if (bb.enabled && bb.strengthSupported) {
-                    val strength = (settings.bassBoostPercent.coerceIn(0, 100) * 10).toShort()
+                    val strength = (effectiveBass.coerceIn(0, 100) * 10).toShort()
                     bb.setStrength(strength)
                 }
             }
@@ -709,9 +828,9 @@ class MusicPlaybackService : Service() {
 
         try {
             virtualizer?.let { virt ->
-                virt.enabled = shouldEnable && settings.virtualizerPercent > 0
+                virt.enabled = shouldEnable && effectiveVirt > 0
                 if (virt.enabled && virt.strengthSupported) {
-                    val strength = (settings.virtualizerPercent.coerceIn(0, 100) * 10).toShort()
+                    val strength = (effectiveVirt.coerceIn(0, 100) * 10).toShort()
                     virt.setStrength(strength)
                 }
             }
@@ -720,13 +839,20 @@ class MusicPlaybackService : Service() {
 
         try {
             loudnessEnhancer?.let { le ->
-                le.enabled = shouldEnable && settings.loudnessGainPercent > 0
+                le.enabled = shouldEnable && effectiveLoudness > 0
                 if (le.enabled) {
-                    val gainMb = settings.loudnessGainPercent.coerceIn(0, 100) * 15 // up to +1500 mB (15 dB)
+                    val gainMb = effectiveLoudness.coerceIn(0, 100) * 9 // up to +900 mB (9 dB clean boost)
                     le.setTargetGain(gainMb)
                 }
             }
         } catch (_: Exception) {
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                dynamicsProcessing?.enabled = shouldEnable && settings.antiClippingLimiter
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -735,11 +861,100 @@ class MusicPlaybackService : Service() {
         try { bassBoost?.release() } catch (_: Exception) {}
         try { virtualizer?.release() } catch (_: Exception) {}
         try { loudnessEnhancer?.release() } catch (_: Exception) {}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try { dynamicsProcessing?.release() } catch (_: Exception) {}
+        }
         equalizer = null
         bassBoost = null
         virtualizer = null
         loudnessEnhancer = null
+        dynamicsProcessing = null
         attachedSessionId = -1
+    }
+
+    private fun requestAudioFocus() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    .setAcceptsDelayedFocusGain(true)
+                    .setOnAudioFocusChangeListener(audioFocusListener)
+                    .build()
+                audioFocusRequest = req
+                audioManager.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.requestAudioFocus(
+                    audioFocusListener,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun abandonAudioFocus() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(audioFocusListener)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private suspend fun extractAudioQualityLabel(uri: Uri): String = withContext(Dispatchers.IO) {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(applicationContext, uri, null)
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                if (mime.startsWith("audio/")) {
+                    val codec = when {
+                        mime.contains("flac") -> "FLAC"
+                        mime.contains("mpeg") -> "MP3"
+                        mime.contains("mp4a") -> "AAC/M4A"
+                        mime.contains("vorbis") -> "OGG"
+                        mime.contains("opus") -> "OPUS"
+                        mime.contains("raw") -> "WAV"
+                        else -> mime.substringAfter("audio/").uppercase(Locale.US)
+                    }
+                    val sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                        format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                    } else 0
+                    val bitrate = if (format.containsKey(MediaFormat.KEY_BIT_RATE)) {
+                        format.getInteger(MediaFormat.KEY_BIT_RATE)
+                    } else 0
+
+                    val parts = mutableListOf(codec)
+                    if (bitrate > 0) parts.add("${bitrate / 1000} kbps")
+                    if (sampleRate > 0) {
+                        val khz = sampleRate / 1000.0
+                        val khzText = if (sampleRate % 1000 == 0) "${sampleRate / 1000} kHz"
+                        else String.format(Locale.US, "%.1f kHz", khz)
+                        parts.add(khzText)
+                    }
+                    return@withContext parts.joinToString(" • ")
+                }
+            }
+            ""
+        } catch (_: Exception) {
+            ""
+        } finally {
+            try {
+                extractor.release()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun handleTrackCompleted() {
@@ -951,6 +1166,7 @@ class MusicPlaybackService : Service() {
     override fun onDestroy() {
         try { audioManager.unregisterAudioDeviceCallback(audioDeviceCallback) } catch (_: Exception) {}
         try { unregisterReceiver(noisyReceiver) } catch (_: Exception) {}
+        abandonAudioFocus()
         sleepTimerJob?.cancel()
         mediaSession?.release()
         stopProgressTicker()

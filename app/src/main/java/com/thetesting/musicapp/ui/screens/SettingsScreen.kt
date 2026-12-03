@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
@@ -58,16 +59,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.thetesting.musicapp.model.AudioFilterSettings
+import com.thetesting.musicapp.model.AudioQualityMode
+import com.thetesting.musicapp.model.EarphoneSettings
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     audioFilter: AudioFilterSettings,
+    earphoneSettings: EarphoneSettings,
     hiddenCount: Int,
     totalCount: Int,
     onBack: () -> Unit,
     onUpdateAudioFilter: (AudioFilterSettings) -> Unit,
+    onUpdateEarphoneSettings: (EarphoneSettings) -> Unit,
     onOpenEarphoneStudio: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenTimer: () -> Unit,
@@ -136,6 +141,53 @@ fun SettingsScreen(
                 .padding(bottom = bottomPadding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Audio Quality Mode Section
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Kualitas Audio Pemutaran",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        AudioQualityMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = earphoneSettings.qualityMode == mode,
+                                onClick = {
+                                    onUpdateEarphoneSettings(
+                                        earphoneSettings.copy(qualityMode = mode, enabled = true)
+                                    )
+                                },
+                                label = { Text(mode.displayName) }
+                            )
+                        }
+                    }
+                    Text(
+                        text = earphoneSettings.qualityMode.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
             // Filter Small Audio Section
             Surface(
                 color = MaterialTheme.colorScheme.surface,

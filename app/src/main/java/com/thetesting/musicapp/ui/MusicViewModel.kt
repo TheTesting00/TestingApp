@@ -14,6 +14,7 @@ import com.thetesting.musicapp.data.MusicRepository
 import com.thetesting.musicapp.model.AppAppearanceSettings
 import com.thetesting.musicapp.model.AppThemeId
 import com.thetesting.musicapp.model.AudioFilterSettings
+import com.thetesting.musicapp.model.AudioQualityMode
 import com.thetesting.musicapp.model.CollectionsData
 import com.thetesting.musicapp.model.EarphoneSettings
 import com.thetesting.musicapp.model.EarphoneStatus
@@ -232,9 +233,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun selectEqPreset(preset: EqPreset) {
         val current = _earphoneSettings.value
         val updated = if (preset == EqPreset.CUSTOM) {
-            current.copy(preset = preset)
+            current.copy(qualityMode = AudioQualityMode.CUSTOM, preset = preset)
         } else {
-            current.copy(preset = preset, bandValues = preset.bandLevels)
+            current.copy(
+                qualityMode = AudioQualityMode.CUSTOM,
+                preset = preset,
+                bandValues = preset.bandLevels
+            )
         }
         updateEarphoneSettings(updated)
     }
@@ -244,7 +249,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val bands = current.bandValues.toMutableList()
         if (index in bands.indices) {
             bands[index] = value.coerceIn(-100, 100)
-            updateEarphoneSettings(current.copy(preset = EqPreset.CUSTOM, bandValues = bands))
+            updateEarphoneSettings(
+                current.copy(
+                    qualityMode = AudioQualityMode.CUSTOM,
+                    preset = EqPreset.CUSTOM,
+                    bandValues = bands
+                )
+            )
         }
     }
 

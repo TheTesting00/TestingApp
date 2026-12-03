@@ -133,7 +133,11 @@ fun NowPlayingScreen(
                             color = Color.White
                         )
                         Text(
-                            text = "MySmile • ${song.album}",
+                            text = if (playbackState.audioQualityLabel.isNotBlank()) {
+                                playbackState.audioQualityLabel
+                            } else {
+                                "MySmile • ${song.album}"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.78f),
                             maxLines = 1,
