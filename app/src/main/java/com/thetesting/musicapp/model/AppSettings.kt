@@ -71,3 +71,20 @@ data class AppAppearanceSettings(
     val themeId: AppThemeId = AppThemeId.MIDNIGHT_EMERALD,
     val navBarStyleId: NavBarStyleId = NavBarStyleId.FLOATING_DETACHED
 )
+
+data class AudioFilterSettings(
+    val hideSmallAudio: Boolean = false,
+    val minFileSizeKb: Int = 500,
+    val minDurationSeconds: Int = 0
+)
+
+data class Playlist(
+    val id: String,
+    val name: String,
+    val songIds: List<String> = emptyList()
+)
+
+data class CollectionsData(
+    val favoriteIds: Set<String> = emptySet(),
+    val playlists: List<Playlist> = emptyList()
+)

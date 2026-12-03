@@ -1,8 +1,10 @@
 package com.thetesting.musicapp.ui.screens
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,11 +22,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lock
@@ -35,8 +42,10 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -54,6 +63,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -68,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.thetesting.musicapp.model.AudioFilterSettings
 import com.thetesting.musicapp.model.EarphoneStatus
 import com.thetesting.musicapp.model.Song
 import com.thetesting.musicapp.model.formatDuration
@@ -81,6 +92,9 @@ fun LibraryScreen(
     songs: List<Song>,
     searchQuery: String,
     selectedFilter: LibraryFilter,
+    audioFilter: AudioFilterSettings,
+    hiddenSmallAudioCount: Int,
+    favoriteIds: Set<String>,
     hasAudioPermission: Boolean,
     isLoading: Boolean,
     playbackState: PlaybackState,
@@ -95,11 +109,18 @@ fun LibraryScreen(
     onOpenTheme: () -> Unit,
     onOpenTimer: () -> Unit,
     onOpenPrivateVault: () -> Unit,
+    onOpenPlaylists: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenSettings: () -> Unit,
     onSongClick: (Song) -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onEditSong: (Song) -> Unit,
     loadCoverBitmap: suspend (Song, Int) -> Bitmap?,
     bottomSpacerHeight: PaddingValues = PaddingValues(bottom = 90.dp)
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    var actionTargetSong by remember { mutableStateOf<Song?>(null) }
 
     Column(
         modifier = Modifier
@@ -137,6 +158,27 @@ fun LibraryScreen(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false }
                     ) {
+                        DropdownMenuItem(
+                            text = { Text("Playlist") },
+                            leadingIcon = {
+                                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            },
+                            onClick = {
+                                showMenu = false
+                                onOpenPlaylists()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Favorit (${favoriteIds.size})") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color(0xFFFB7185))
+                            },
+                            onClick = {
+                                showMenu = false
+                                onOpenFavorites()
+                            }
+                        )
+                        HorizontalDivider()
                         DropdownMenuItem(
                             text = { Text("Tambah File Musik") },
                             leadingIcon = {
@@ -216,6 +258,16 @@ fun LibraryScreen(
                                 onOpenPrivateVault()
                             }
                         )
+                        DropdownMenuItem(
+                            text = { Text("Pengaturan") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Settings, contentDescription = null)
+                            },
+                            onClick = {
+                                showMenu = false
+                                onOpenSettings()
+                            }
+                        )
                         HorizontalDivider()
                         DropdownMenuItem(
                             text = { Text("Muat Ulang Lagu") },
@@ -284,6 +336,36 @@ fun LibraryScreen(
             }
         }
 
+        if (audioFilter.hideSmallAudio && hiddenSmallAudioCount > 0) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenSettings),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FilterAlt,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "$hiddenSmallAudioCount berkas kecil (< ${formatKbLabel(audioFilter.minFileSizeKb)}) disembunyikan • Atur",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
         if (isLoading) {
             LinearProgressIndicator(
                 modifier = Modifier
@@ -316,11 +398,116 @@ fun LibraryScreen(
                         isCurrent = isCurrent,
                         isPlaying = isCurrent && playbackState.isPlaying,
                         onClick = { onSongClick(song) },
+                        onLongClick = { actionTargetSong = song },
                         loadCoverBitmap = loadCoverBitmap
                     )
                 }
             }
         }
+    }
+
+    actionTargetSong?.let { target ->
+        val isFav = target.id in favoriteIds
+        AlertDialog(
+            onDismissRequest = { actionTargetSong = null },
+            title = {
+                Text(
+                    text = target.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                actionTargetSong = null
+                                onSongClick(target)
+                            },
+                        color = Color.Transparent
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text("Putar Lagu")
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                actionTargetSong = null
+                                onToggleFavorite(target.id)
+                            },
+                        color = Color.Transparent
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = null,
+                                tint = Color(0xFFFB7185)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(if (isFav) "Hapus dari Favorit" else "Tambah ke Favorit")
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                actionTargetSong = null
+                                onAddToPlaylist(target)
+                            },
+                        color = Color.Transparent
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text("Tambah ke Playlist")
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                actionTargetSong = null
+                                onEditSong(target)
+                            },
+                        color = Color.Transparent
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = null)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text("Edit Lagu, Cover & Lirik")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { actionTargetSong = null }) {
+                    Text("Tutup")
+                }
+            }
+        )
     }
 }
 
@@ -404,19 +591,24 @@ private fun EmptyLibraryState(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CleanSongRowCard(
     song: Song,
     isCurrent: Boolean,
     isPlaying: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
     loadCoverBitmap: suspend (Song, Int) -> Bitmap?
 ) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            ),
         color = if (isCurrent) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
         } else {

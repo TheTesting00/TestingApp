@@ -10,9 +10,12 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import com.thetesting.musicapp.model.AppAppearanceSettings
 import com.thetesting.musicapp.model.AppThemeId
+import com.thetesting.musicapp.model.AudioFilterSettings
+import com.thetesting.musicapp.model.CollectionsData
 import com.thetesting.musicapp.model.EarphoneSettings
 import com.thetesting.musicapp.model.EqPreset
 import com.thetesting.musicapp.model.NavBarStyleId
+import com.thetesting.musicapp.model.Playlist
 import com.thetesting.musicapp.model.Song
 import com.thetesting.musicapp.model.SongOverride
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +32,8 @@ class MusicRepository(private val context: Context) {
     private val customSongsFile = File(context.filesDir, "custom_songs.json")
     private val appearanceFile = File(context.filesDir, "appearance_settings.json")
     private val earphoneFile = File(context.filesDir, "earphone_settings.json")
+    private val audioFilterFile = File(context.filesDir, "audio_filter_settings.json")
+    private val collectionsFile = File(context.filesDir, "collections.json")
     private val coversDir = File(context.filesDir, "covers").apply { mkdirs() }
 
     suspend fun loadSongs(hasStoragePermission: Boolean): List<Song> = withContext(Dispatchers.IO) {
@@ -55,10 +60,11 @@ class MusicRepository(private val context: Context) {
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.SIZE,
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.IS_MUSIC
         )
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 3000"
+        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} >= 1000"
         val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
         try {
@@ -68,6 +74,7 @@ class MusicRepository(private val context: Context) {
                 val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
                 val albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
                 val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
                 val albumIdCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
 
                 while (cursor.moveToNext()) {
@@ -80,6 +87,7 @@ class MusicRepository(private val context: Context) {
                     val rawAlbum = cursor.getString(albumCol)
                     val baseAlbum = if (rawAlbum.isNullOrBlank() || rawAlbum == "<unknown>") "Album Umum" else rawAlbum
                     val durationMs = cursor.getLong(durationCol).coerceAtLeast(0L)
+                    val sizeBytes = cursor.getLong(sizeCol).coerceAtLeast(0L)
                     val albumId = cursor.getLong(albumIdCol)
 
                     val override = overrides[songId]
@@ -92,6 +100,7 @@ class MusicRepository(private val context: Context) {
                                 artist = baseArtist,
                                 album = baseAlbum,
                                 durationMs = durationMs,
+                                sizeBytes = sizeBytes,
                                 albumId = albumId
                             ),
                             override = override
@@ -112,6 +121,7 @@ class MusicRepository(private val context: Context) {
         var artist = "Artis Tidak Diketahui"
         var album = "Koleksi Sendiri"
         var durationMs = 0L
+        val sizeBytes = queryFileSize(uri)
 
         val retriever = MediaMetadataRetriever()
         try {
@@ -139,6 +149,7 @@ class MusicRepository(private val context: Context) {
             put("artist", artist)
             put("album", album)
             put("durationMs", durationMs)
+            put("sizeBytes", sizeBytes)
         }
 
         val currentArray = readCustomSongsArray()
@@ -161,6 +172,7 @@ class MusicRepository(private val context: Context) {
                 artist = artist,
                 album = album,
                 durationMs = durationMs,
+                sizeBytes = sizeBytes,
                 isCustomAdded = true
             ),
             override = override
@@ -283,6 +295,78 @@ class MusicRepository(private val context: Context) {
             put("doubleTapNextTrack", settings.doubleTapNextTrack)
         }
         earphoneFile.writeText(obj.toString())
+    }
+
+    suspend fun loadAudioFilterSettings(): AudioFilterSettings = withContext(Dispatchers.IO) {
+        if (!audioFilterFile.exists()) return@withContext AudioFilterSettings()
+        try {
+            val obj = JSONObject(audioFilterFile.readText())
+            AudioFilterSettings(
+                hideSmallAudio = obj.optBoolean("hideSmallAudio", false),
+                minFileSizeKb = obj.optInt("minFileSizeKb", 500).coerceIn(10, 51200),
+                minDurationSeconds = obj.optInt("minDurationSeconds", 0).coerceIn(0, 600)
+            )
+        } catch (_: Exception) {
+            AudioFilterSettings()
+        }
+    }
+
+    suspend fun saveAudioFilterSettings(settings: AudioFilterSettings) = withContext(Dispatchers.IO) {
+        val obj = JSONObject().apply {
+            put("hideSmallAudio", settings.hideSmallAudio)
+            put("minFileSizeKb", settings.minFileSizeKb)
+            put("minDurationSeconds", settings.minDurationSeconds)
+        }
+        audioFilterFile.writeText(obj.toString())
+    }
+
+    suspend fun loadCollections(): CollectionsData = withContext(Dispatchers.IO) {
+        if (!collectionsFile.exists()) return@withContext CollectionsData()
+        try {
+            val root = JSONObject(collectionsFile.readText())
+            val favArr = root.optJSONArray("favoriteIds") ?: JSONArray()
+            val favSet = LinkedHashSet<String>()
+            for (i in 0 until favArr.length()) {
+                val id = favArr.optString(i)
+                if (id.isNotBlank()) favSet.add(id)
+            }
+            val plArr = root.optJSONArray("playlists") ?: JSONArray()
+            val playlists = mutableListOf<Playlist>()
+            for (i in 0 until plArr.length()) {
+                val obj = plArr.optJSONObject(i) ?: continue
+                val pid = obj.optString("id")
+                val pname = obj.optString("name")
+                if (pid.isBlank() || pname.isBlank()) continue
+                val idsArr = obj.optJSONArray("songIds") ?: JSONArray()
+                val songIds = mutableListOf<String>()
+                for (j in 0 until idsArr.length()) {
+                    val sid = idsArr.optString(j)
+                    if (sid.isNotBlank()) songIds.add(sid)
+                }
+                playlists.add(Playlist(id = pid, name = pname, songIds = songIds))
+            }
+            CollectionsData(favoriteIds = favSet, playlists = playlists)
+        } catch (_: Exception) {
+            CollectionsData()
+        }
+    }
+
+    suspend fun saveCollections(data: CollectionsData) = withContext(Dispatchers.IO) {
+        val root = JSONObject().apply {
+            put("favoriteIds", JSONArray(data.favoriteIds.toList()))
+            val plArr = JSONArray()
+            data.playlists.forEach { pl ->
+                plArr.put(
+                    JSONObject().apply {
+                        put("id", pl.id)
+                        put("name", pl.name)
+                        put("songIds", JSONArray(pl.songIds))
+                    }
+                )
+            }
+            put("playlists", plArr)
+        }
+        collectionsFile.writeText(root.toString())
     }
 
     suspend fun readLyricsFromUri(uri: Uri): String = withContext(Dispatchers.IO) {
@@ -442,6 +526,7 @@ class MusicRepository(private val context: Context) {
                 artist = obj.optString("artist", "Artis Tidak Diketahui"),
                 album = obj.optString("album", "Koleksi Sendiri"),
                 durationMs = obj.optLong("durationMs", 0L),
+                sizeBytes = obj.optLong("sizeBytes", 0L),
                 isCustomAdded = true
             )
             result.add(applyOverride(base, overrides[id]))
@@ -459,6 +544,19 @@ class MusicRepository(private val context: Context) {
             }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun queryFileSize(uri: Uri): Long {
+        return try {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (idx >= 0) cursor.getLong(idx).coerceAtLeast(0L) else 0L
+                } else 0L
+            } ?: 0L
+        } catch (_: Exception) {
+            0L
         }
     }
 

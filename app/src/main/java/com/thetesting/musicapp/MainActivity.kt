@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,7 +38,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.thetesting.musicapp.data.PrivateVaultRepository
 import com.thetesting.musicapp.model.Song
 import com.thetesting.musicapp.ui.MusicViewModel
+import com.thetesting.musicapp.ui.components.AddToPlaylistDialog
 import com.thetesting.musicapp.ui.components.SleepTimerDialog
+import com.thetesting.musicapp.ui.screens.CollectionsScreen
 import com.thetesting.musicapp.ui.screens.EarphoneScreen
 import com.thetesting.musicapp.ui.screens.EditHubScreen
 import com.thetesting.musicapp.ui.screens.EditSongSheet
@@ -45,6 +48,7 @@ import com.thetesting.musicapp.ui.screens.LibraryScreen
 import com.thetesting.musicapp.ui.screens.MiniPlayerBar
 import com.thetesting.musicapp.ui.screens.NowPlayingScreen
 import com.thetesting.musicapp.ui.screens.PrivateVaultScreen
+import com.thetesting.musicapp.ui.screens.SettingsScreen
 import com.thetesting.musicapp.ui.screens.ThemeScreen
 import com.thetesting.musicapp.ui.theme.MusikKuTheme
 import kotlinx.coroutines.launch
@@ -54,7 +58,9 @@ enum class AppScreen {
     EDIT_HUB,
     EARPHONE,
     THEME,
-    PRIVATE_VAULT
+    PRIVATE_VAULT,
+    SETTINGS,
+    COLLECTIONS
 }
 
 class MainActivity : ComponentActivity() {
@@ -70,9 +76,14 @@ class MainActivity : ComponentActivity() {
 
             MusikKuTheme(themeId = appearance.themeId) {
                 val allSongs by vm.songs.collectAsState()
+                val visibleSongs by vm.visibleLibrarySongs.collectAsState()
                 val songs by vm.filteredSongs.collectAsState()
                 val searchQuery by vm.searchQuery.collectAsState()
                 val selectedFilter by vm.selectedFilter.collectAsState()
+                val audioFilter by vm.audioFilter.collectAsState()
+                val hiddenSmallAudioCount by vm.hiddenSmallAudioCount.collectAsState()
+                val favoriteIds by vm.favoriteIds.collectAsState()
+                val playlists by vm.playlists.collectAsState()
                 val hasAudioPermission by vm.hasAudioPermission.collectAsState()
                 val isLoading by vm.isLoading.collectAsState()
                 val playbackState by vm.playbackState.collectAsState()
@@ -82,9 +93,11 @@ class MainActivity : ComponentActivity() {
                 val statusMessage by vm.statusMessage.collectAsState()
 
                 var currentScreen by remember { mutableStateOf(AppScreen.LIBRARY) }
+                var collectionsInitialTab by remember { mutableIntStateOf(0) }
                 var showNowPlaying by remember { mutableStateOf(false) }
                 var showSleepTimerDialog by remember { mutableStateOf(false) }
                 var editingSong by remember { mutableStateOf<Song?>(null) }
+                var playlistTargetSong by remember { mutableStateOf<Song?>(null) }
                 var pendingCoverUri by remember { mutableStateOf<Uri?>(null) }
                 var importedLyricsText by remember { mutableStateOf<String?>(null) }
 
@@ -224,6 +237,9 @@ class MainActivity : ComponentActivity() {
                                 songs = songs,
                                 searchQuery = searchQuery,
                                 selectedFilter = selectedFilter,
+                                audioFilter = audioFilter,
+                                hiddenSmallAudioCount = hiddenSmallAudioCount,
+                                favoriteIds = favoriteIds,
                                 hasAudioPermission = hasAudioPermission,
                                 isLoading = isLoading,
                                 playbackState = playbackState,
@@ -246,7 +262,23 @@ class MainActivity : ComponentActivity() {
                                 onOpenTheme = { currentScreen = AppScreen.THEME },
                                 onOpenTimer = { showSleepTimerDialog = true },
                                 onOpenPrivateVault = { currentScreen = AppScreen.PRIVATE_VAULT },
+                                onOpenPlaylists = {
+                                    collectionsInitialTab = 0
+                                    currentScreen = AppScreen.COLLECTIONS
+                                },
+                                onOpenFavorites = {
+                                    collectionsInitialTab = 1
+                                    currentScreen = AppScreen.COLLECTIONS
+                                },
+                                onOpenSettings = { currentScreen = AppScreen.SETTINGS },
                                 onSongClick = { song -> vm.playSong(song) },
+                                onToggleFavorite = vm::toggleFavorite,
+                                onAddToPlaylist = { song -> playlistTargetSong = song },
+                                onEditSong = { song ->
+                                    pendingCoverUri = null
+                                    importedLyricsText = null
+                                    editingSong = song
+                                },
                                 loadCoverBitmap = vm::loadCoverBitmap,
                                 bottomSpacerHeight = bottomContentPadding
                             )
@@ -254,7 +286,7 @@ class MainActivity : ComponentActivity() {
 
                         AppScreen.EDIT_HUB -> {
                             EditHubScreen(
-                                songs = allSongs,
+                                songs = visibleSongs,
                                 currentSong = playbackState.currentSong,
                                 onBack = { currentScreen = AppScreen.LIBRARY },
                                 onEditSong = { song ->
@@ -298,6 +330,41 @@ class MainActivity : ComponentActivity() {
                                 onPickFile = { pickVaultFileLauncher.launch("*/*") }
                             )
                         }
+
+                        AppScreen.SETTINGS -> {
+                            SettingsScreen(
+                                audioFilter = audioFilter,
+                                hiddenCount = hiddenSmallAudioCount,
+                                totalCount = allSongs.size,
+                                onBack = { currentScreen = AppScreen.LIBRARY },
+                                onUpdateAudioFilter = vm::updateAudioFilter,
+                                onOpenEarphoneStudio = { currentScreen = AppScreen.EARPHONE },
+                                onOpenTheme = { currentScreen = AppScreen.THEME },
+                                onOpenTimer = { showSleepTimerDialog = true },
+                                onOpenPrivateVault = { currentScreen = AppScreen.PRIVATE_VAULT },
+                                onRefreshSongs = vm::refreshSongs,
+                                bottomPadding = bottomContentPadding
+                            )
+                        }
+
+                        AppScreen.COLLECTIONS -> {
+                            CollectionsScreen(
+                                initialTab = collectionsInitialTab,
+                                allSongs = allSongs,
+                                favoriteIds = favoriteIds,
+                                playlists = playlists,
+                                currentSongId = playbackState.currentSong?.id,
+                                onBack = { currentScreen = AppScreen.LIBRARY },
+                                onPlayQueue = vm::playQueue,
+                                onToggleFavorite = vm::toggleFavorite,
+                                onCreatePlaylist = { name -> vm.createPlaylist(name) },
+                                onRenamePlaylist = vm::renamePlaylist,
+                                onDeletePlaylist = vm::deletePlaylist,
+                                onToggleSongInPlaylist = vm::toggleSongInPlaylist,
+                                loadCoverBitmap = vm::loadCoverBitmap,
+                                bottomPadding = bottomContentPadding
+                            )
+                        }
                     }
 
                     // Floating Mini Player (Popup saat memutar musik)
@@ -325,8 +392,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (showNowPlaying && playbackState.currentSong != null) {
+                    val activeSong = playbackState.currentSong!!
                     NowPlayingScreen(
                         playbackState = playbackState,
+                        isFavorite = activeSong.id in favoriteIds,
                         onDismiss = { showNowPlaying = false },
                         onTogglePlayPause = vm::togglePlayPause,
                         onSeekTo = vm::seekTo,
@@ -334,6 +403,8 @@ class MainActivity : ComponentActivity() {
                         onSkipNext = vm::skipNext,
                         onToggleShuffle = vm::toggleShuffle,
                         onCycleRepeat = vm::cycleRepeatMode,
+                        onToggleFavorite = vm::toggleFavorite,
+                        onAddToPlaylist = { song -> playlistTargetSong = song },
                         onEditSong = { song ->
                             pendingCoverUri = null
                             importedLyricsText = null
@@ -341,6 +412,18 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenTimer = { showSleepTimerDialog = true },
                         loadCoverBitmap = vm::loadCoverBitmap
+                    )
+                }
+
+                playlistTargetSong?.let { target ->
+                    AddToPlaylistDialog(
+                        song = target,
+                        playlists = playlists,
+                        onToggleSongInPlaylist = vm::toggleSongInPlaylist,
+                        onCreatePlaylistWithSong = { name, songId ->
+                            vm.createPlaylist(name, initialSongId = songId)
+                        },
+                        onDismiss = { playlistTargetSong = null }
                     )
                 }
 

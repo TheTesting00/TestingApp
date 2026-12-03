@@ -19,9 +19,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Article
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -68,6 +71,7 @@ import com.thetesting.musicapp.ui.components.AlbumArtImage
 @Composable
 fun NowPlayingScreen(
     playbackState: PlaybackState,
+    isFavorite: Boolean,
     onDismiss: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (Long) -> Unit,
@@ -75,6 +79,8 @@ fun NowPlayingScreen(
     onSkipNext: () -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
     onEditSong: (Song) -> Unit,
     onOpenTimer: () -> Unit,
     loadCoverBitmap: suspend (Song, Int) -> Bitmap?
@@ -123,6 +129,19 @@ fun NowPlayingScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { onToggleFavorite(song.id) }) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = if (isFavorite) "Hapus dari Favorit" else "Tambah ke Favorit",
+                                tint = if (isFavorite) androidx.compose.ui.graphics.Color(0xFFFB7185) else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        IconButton(onClick = { onAddToPlaylist(song) }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                                contentDescription = "Tambah ke Playlist"
+                            )
+                        }
                         IconButton(onClick = onOpenTimer) {
                             Icon(
                                 imageVector = Icons.Rounded.Timer,

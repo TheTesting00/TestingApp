@@ -7,6 +7,7 @@ data class Song(
     val artist: String,
     val album: String,
     val durationMs: Long,
+    val sizeBytes: Long = 0L,
     val albumId: Long? = null,
     val customCoverPath: String? = null,
     val lyrics: String = "",

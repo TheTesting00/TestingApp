@@ -13,11 +13,15 @@ import androidx.lifecycle.viewModelScope
 import com.thetesting.musicapp.data.MusicRepository
 import com.thetesting.musicapp.model.AppAppearanceSettings
 import com.thetesting.musicapp.model.AppThemeId
+import com.thetesting.musicapp.model.AudioFilterSettings
+import com.thetesting.musicapp.model.CollectionsData
 import com.thetesting.musicapp.model.EarphoneSettings
 import com.thetesting.musicapp.model.EarphoneStatus
 import com.thetesting.musicapp.model.EqPreset
 import com.thetesting.musicapp.model.NavBarStyleId
+import com.thetesting.musicapp.model.Playlist
 import com.thetesting.musicapp.model.Song
+import java.util.UUID
 import com.thetesting.musicapp.player.MusicPlaybackService
 import com.thetesting.musicapp.player.PlaybackState
 import kotlinx.coroutines.Job
@@ -72,15 +76,39 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val _eqBandLabels = MutableStateFlow(listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz"))
     val eqBandLabels: StateFlow<List<String>> = _eqBandLabels.asStateFlow()
 
-    val filteredSongs: StateFlow<List<Song>> = combine(
+    private val _audioFilter = MutableStateFlow(AudioFilterSettings())
+    val audioFilter: StateFlow<AudioFilterSettings> = _audioFilter.asStateFlow()
+
+    private val _collections = MutableStateFlow(CollectionsData())
+    val favoriteIds: StateFlow<Set<String>> = combine(_collections) { it[0].favoriteIds }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    val playlists: StateFlow<List<Playlist>> = combine(_collections) { it[0].playlists }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val visibleLibrarySongs: StateFlow<List<Song>> = combine(
         _songs,
+        _audioFilter
+    ) { allSongs, filterSettings ->
+        filterBySizeAndDuration(allSongs, filterSettings)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val hiddenSmallAudioCount: StateFlow<Int> = combine(
+        _songs,
+        _audioFilter
+    ) { allSongs, filterSettings ->
+        if (!filterSettings.hideSmallAudio) 0
+        else allSongs.size - filterBySizeAndDuration(allSongs, filterSettings).size
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val filteredSongs: StateFlow<List<Song>> = combine(
+        visibleLibrarySongs,
         _searchQuery,
         _selectedFilter
-    ) { allSongs, query, filter ->
+    ) { visibleSongs, query, filter ->
         val byFilter = when (filter) {
-            LibraryFilter.ALL -> allSongs
-            LibraryFilter.EDITED -> allSongs.filter { it.isEdited }
-            LibraryFilter.WITH_LYRICS -> allSongs.filter { it.lyrics.isNotBlank() }
+            LibraryFilter.ALL -> visibleSongs
+            LibraryFilter.EDITED -> visibleSongs.filter { it.isEdited }
+            LibraryFilter.WITH_LYRICS -> visibleSongs.filter { it.lyrics.isNotBlank() }
         }
         val trimmed = query.trim()
         if (trimmed.isEmpty()) {
@@ -93,6 +121,17 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private fun filterBySizeAndDuration(songs: List<Song>, settings: AudioFilterSettings): List<Song> {
+        if (!settings.hideSmallAudio) return songs
+        val minBytes = settings.minFileSizeKb.toLong() * 1024L
+        val minDurMs = settings.minDurationSeconds.toLong() * 1000L
+        return songs.filter { song ->
+            val sizeOk = song.sizeBytes <= 0L || song.sizeBytes >= minBytes
+            val durOk = minDurMs <= 0L || song.durationMs <= 0L || song.durationMs >= minDurMs
+            sizeOk && durOk
+        }
+    }
 
     private var playbackService: MusicPlaybackService? = null
     private var serviceJobs: List<Job> = emptyList()
@@ -133,6 +172,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             _appearance.value = repository.loadAppearanceSettings()
+            _audioFilter.value = repository.loadAudioFilterSettings()
+            _collections.value = repository.loadCollections()
         }
         bindPlaybackService()
     }
@@ -229,6 +270,95 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 _statusMessage.value = "$addedCount lagu berhasil ditambahkan"
             }
         }
+    }
+
+    fun updateAudioFilter(settings: AudioFilterSettings) {
+        _audioFilter.value = settings
+        viewModelScope.launch { repository.saveAudioFilterSettings(settings) }
+    }
+
+    fun toggleFavorite(songId: String) {
+        val current = _collections.value
+        val updatedFavs = current.favoriteIds.toMutableSet()
+        val added = if (updatedFavs.contains(songId)) {
+            updatedFavs.remove(songId)
+            false
+        } else {
+            updatedFavs.add(songId)
+            true
+        }
+        val updated = current.copy(favoriteIds = updatedFavs)
+        _collections.value = updated
+        viewModelScope.launch { repository.saveCollections(updated) }
+        _statusMessage.value = if (added) "Ditambahkan ke Favorit" else "Dihapus dari Favorit"
+    }
+
+    fun createPlaylist(name: String, initialSongId: String? = null) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val current = _collections.value
+        val newPlaylist = Playlist(
+            id = UUID.randomUUID().toString().take(8),
+            name = trimmed,
+            songIds = if (initialSongId != null) listOf(initialSongId) else emptyList()
+        )
+        val updated = current.copy(playlists = listOf(newPlaylist) + current.playlists)
+        _collections.value = updated
+        viewModelScope.launch { repository.saveCollections(updated) }
+        _statusMessage.value = "Playlist \"$trimmed\" dibuat"
+    }
+
+    fun renamePlaylist(playlistId: String, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        val current = _collections.value
+        val updatedList = current.playlists.map { pl ->
+            if (pl.id == playlistId) pl.copy(name = trimmed) else pl
+        }
+        val updated = current.copy(playlists = updatedList)
+        _collections.value = updated
+        viewModelScope.launch { repository.saveCollections(updated) }
+        _statusMessage.value = "Nama playlist diperbarui"
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        val current = _collections.value
+        val updated = current.copy(playlists = current.playlists.filterNot { it.id == playlistId })
+        _collections.value = updated
+        viewModelScope.launch { repository.saveCollections(updated) }
+        _statusMessage.value = "Playlist dihapus"
+    }
+
+    fun toggleSongInPlaylist(playlistId: String, songId: String) {
+        val current = _collections.value
+        var added = false
+        val updatedList = current.playlists.map { pl ->
+            if (pl.id == playlistId) {
+                val ids = pl.songIds.toMutableList()
+                if (ids.contains(songId)) {
+                    ids.remove(songId)
+                } else {
+                    ids.add(songId)
+                    added = true
+                }
+                pl.copy(songIds = ids)
+            } else {
+                pl
+            }
+        }
+        val updated = current.copy(playlists = updatedList)
+        _collections.value = updated
+        viewModelScope.launch { repository.saveCollections(updated) }
+        _statusMessage.value = if (added) "Lagu ditambahkan ke playlist" else "Lagu dihapus dari playlist"
+    }
+
+    fun playQueue(songs: List<Song>, startIndex: Int = 0) {
+        if (songs.isEmpty()) return
+        val ctx = getApplication<Application>()
+        val intent = Intent(ctx, MusicPlaybackService::class.java)
+        ctx.startService(intent)
+        val idx = startIndex.coerceIn(0, songs.lastIndex)
+        playbackService?.setQueueAndPlay(songs, idx)
     }
 
     fun playSong(song: Song) {
