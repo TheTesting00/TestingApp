@@ -234,8 +234,13 @@ class MusicRepository(private val context: Context) {
         if (!appearanceFile.exists()) return@withContext AppAppearanceSettings()
         try {
             val obj = JSONObject(appearanceFile.readText())
-            val theme = AppThemeId.entries.find { it.name == obj.optString("themeId") }
-                ?: AppThemeId.MIDNIGHT_EMERALD
+            val uiVersion = obj.optInt("uiVersion", 1)
+            val theme = if (uiVersion < 2) {
+                AppThemeId.DREAMY_GLASS
+            } else {
+                AppThemeId.entries.find { it.name == obj.optString("themeId") }
+                    ?: AppThemeId.DREAMY_GLASS
+            }
             val navStyle = NavBarStyleId.entries.find { it.name == obj.optString("navBarStyleId") }
                 ?: NavBarStyleId.FLOATING_DETACHED
             AppAppearanceSettings(themeId = theme, navBarStyleId = navStyle)
@@ -246,6 +251,7 @@ class MusicRepository(private val context: Context) {
 
     suspend fun saveAppearanceSettings(settings: AppAppearanceSettings) = withContext(Dispatchers.IO) {
         val obj = JSONObject().apply {
+            put("uiVersion", 2)
             put("themeId", settings.themeId.name)
             put("navBarStyleId", settings.navBarStyleId.name)
         }

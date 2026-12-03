@@ -39,6 +39,7 @@ import com.thetesting.musicapp.data.PrivateVaultRepository
 import com.thetesting.musicapp.model.Song
 import com.thetesting.musicapp.ui.MusicViewModel
 import com.thetesting.musicapp.ui.components.AddToPlaylistDialog
+import com.thetesting.musicapp.ui.components.DreamyBackgroundBox
 import com.thetesting.musicapp.ui.components.SleepTimerDialog
 import com.thetesting.musicapp.ui.screens.CollectionsScreen
 import com.thetesting.musicapp.ui.screens.EarphoneScreen
@@ -225,10 +226,9 @@ class MainActivity : ComponentActivity() {
                     bottom = if (playbackState.currentSong != null) 96.dp else 24.dp
                 )
 
-                Box(
+                DreamyBackgroundBox(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
                         .statusBarsPadding()
                 ) {
                     when (currentScreen) {

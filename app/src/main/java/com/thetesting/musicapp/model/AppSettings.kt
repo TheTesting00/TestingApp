@@ -5,6 +5,7 @@ enum class AppThemeId(
     val subtitle: String,
     val isLight: Boolean = false
 ) {
+    DREAMY_GLASS("Dreamy Glass", "Gradasi lavender estetik dengan kartu kaca buram"),
     MIDNIGHT_EMERALD("Midnight Emerald", "Gelap elegan dengan aksen zamrud"),
     CYBER_VIOLET("Neon Cyber", "Ungu futuristik dengan cahaya neon"),
     GLASS_AURORA("Glass Aurora", "Gradasi malam biru-ungu estetik"),
@@ -68,7 +69,7 @@ data class EarphoneSettings(
 )
 
 data class AppAppearanceSettings(
-    val themeId: AppThemeId = AppThemeId.MIDNIGHT_EMERALD,
+    val themeId: AppThemeId = AppThemeId.DREAMY_GLASS,
     val navBarStyleId: NavBarStyleId = NavBarStyleId.FLOATING_DETACHED
 )
 

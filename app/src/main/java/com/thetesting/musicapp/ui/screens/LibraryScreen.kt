@@ -1,6 +1,7 @@
 package com.thetesting.musicapp.ui.screens
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,8 +27,8 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Article
+import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -45,15 +46,11 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,8 +61,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,19 +69,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.thetesting.musicapp.model.AudioFilterSettings
+import com.thetesting.musicapp.model.EarphoneConnectionType
 import com.thetesting.musicapp.model.EarphoneStatus
 import com.thetesting.musicapp.model.Song
 import com.thetesting.musicapp.model.formatDuration
 import com.thetesting.musicapp.player.PlaybackState
 import com.thetesting.musicapp.ui.LibraryFilter
 import com.thetesting.musicapp.ui.components.AlbumArtImage
+import com.thetesting.musicapp.ui.components.GlassCircleSurface
+import com.thetesting.musicapp.ui.components.GlassSurface
+import com.thetesting.musicapp.ui.theme.LocalThemeExtras
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     songs: List<Song>,
@@ -121,37 +121,100 @@ fun LibraryScreen(
 ) {
     var showMenu by remember { mutableStateOf(false) }
     var actionTargetSong by remember { mutableStateOf<Song?>(null) }
+    val extras = LocalThemeExtras.current
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        TopAppBar(
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
-            ),
-            title = {
-                Column {
-                    Text(
-                        text = "MySmile",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${songs.size} lagu siap diputar",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Top Header (Greeting + Status Badges + 3-Dots Settings Menu)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Selamat Mendengarkan",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "MySmile 👋",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (earphoneStatus.isConnected) {
+                    GlassCircleSurface(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenEarphoneStudio)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (earphoneStatus.type == EarphoneConnectionType.BLUETOOTH) {
+                                    Icons.Rounded.BluetoothAudio
+                                } else {
+                                    Icons.Rounded.Headphones
+                                },
+                                contentDescription = "Earphone aktif",
+                                tint = Color(0xFF4ADE80),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
-            },
-            actions = {
+
+                if (playbackState.sleepTimerActive) {
+                    GlassSurface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(onClick = onOpenTimer),
+                        cornerRadius = 20.dp,
+                        highlighted = true
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Timer,
+                                contentDescription = "Timer aktif",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (playbackState.sleepTimerUntilTrackEnd) "Akhir"
+                                else formatDuration(playbackState.sleepTimerRemainingMs),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
                 Box {
-                    IconButton(onClick = { showMenu = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "Pengaturan MySmile"
-                        )
+                    GlassCircleSurface(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .clickable { showMenu = true }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = "Pengaturan MySmile",
+                                tint = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
                     }
 
                     DropdownMenu(
@@ -282,85 +345,63 @@ fun LibraryScreen(
                     }
                 }
             }
-        )
-
-        if (!hasAudioPermission) {
-            PermissionCard(
-                onRequestPermission = onRequestPermission,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-            )
         }
 
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
-            placeholder = { Text("Cari judul, artis, atau album...") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchQueryChange("") }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Hapus pencarian")
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.surfaceVariant
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-
+        // Glass Search Bar + Filter Button
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            LibraryFilter.entries.forEach { filter ->
-                val selected = selectedFilter == filter
-                FilterChip(
-                    selected = selected,
-                    onClick = { onFilterSelect(filter) },
-                    label = { Text(filter.label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                )
-            }
-        }
-
-        if (audioFilter.hideSmallAudio && hiddenSmallAudioCount > 0) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onOpenSettings),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FilterAlt,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = {
                     Text(
-                        text = "$hiddenSmallAudioCount berkas kecil (< ${formatKbLabel(audioFilter.minFileSizeKb)}) disembunyikan • Atur",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "Cari lagu, artis...",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Hapus pencarian")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = if (extras.isGlassTheme) Color.White.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = if (extras.isGlassTheme) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+                    focusedBorderColor = if (extras.isGlassTheme) Color.White.copy(alpha = 0.45f) else MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = if (extras.isGlassTheme) Color.White.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceVariant
+                ),
+                modifier = Modifier.weight(1f)
+            )
+
+            GlassSurface(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onOpenSettings),
+                cornerRadius = 16.dp,
+                highlighted = audioFilter.hideSmallAudio
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = "Saring audio di Pengaturan",
+                        tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
             }
@@ -370,7 +411,16 @@ fun LibraryScreen(
             LinearProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                color = Color.White,
+                trackColor = Color.White.copy(alpha = 0.2f)
+            )
+        }
+
+        if (!hasAudioPermission) {
+            PermissionCard(
+                onRequestPermission = onRequestPermission,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
 
@@ -381,16 +431,141 @@ fun LibraryScreen(
                 modifier = Modifier.weight(1f)
             )
         } else {
+            val heroSong = playbackState.currentSong ?: songs.firstOrNull()
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 6.dp,
+                    top = 14.dp,
                     bottom = bottomSpacerHeight.calculateBottomPadding()
                 ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (heroSong != null && searchQuery.isBlank()) {
+                    item(key = "hero_pick") {
+                        TodayPickHeroCard(
+                            song = heroSong,
+                            totalSongs = songs.size,
+                            isPlaying = playbackState.currentSong?.id == heroSong.id && playbackState.isPlaying,
+                            onPlayClick = { onSongClick(heroSong) },
+                            loadCoverBitmap = loadCoverBitmap
+                        )
+                    }
+                }
+
+                // Circular Glass Categories Row (matching screenshot)
+                item(key = "categories_row") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Kategori",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${songs.size} Lagu",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            CategoryCircleItem(
+                                label = "Semua",
+                                icon = Icons.Rounded.MusicNote,
+                                selected = selectedFilter == LibraryFilter.ALL,
+                                onClick = { onFilterSelect(LibraryFilter.ALL) }
+                            )
+                            CategoryCircleItem(
+                                label = "Favorit",
+                                icon = Icons.Rounded.Favorite,
+                                selected = false,
+                                onClick = onOpenFavorites
+                            )
+                            CategoryCircleItem(
+                                label = "Diedit",
+                                icon = Icons.Rounded.Edit,
+                                selected = selectedFilter == LibraryFilter.EDITED,
+                                onClick = { onFilterSelect(LibraryFilter.EDITED) }
+                            )
+                            CategoryCircleItem(
+                                label = "Berlirik",
+                                icon = Icons.Rounded.Article,
+                                selected = selectedFilter == LibraryFilter.WITH_LYRICS,
+                                onClick = { onFilterSelect(LibraryFilter.WITH_LYRICS) }
+                            )
+                            CategoryCircleItem(
+                                label = "Playlist",
+                                icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                selected = false,
+                                onClick = onOpenPlaylists
+                            )
+                        }
+                    }
+                }
+
+                if (audioFilter.hideSmallAudio && hiddenSmallAudioCount > 0) {
+                    item(key = "hidden_filter_banner") {
+                        GlassSurface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onOpenSettings),
+                            cornerRadius = 12.dp
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FilterAlt,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "$hiddenSmallAudioCount berkas kecil (< ${formatKbLabel(audioFilter.minFileSizeKb)}) disembunyikan • Atur",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "songs_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = when (selectedFilter) {
+                                LibraryFilter.ALL -> "Semua Lagu"
+                                LibraryFilter.EDITED -> "Lagu Diedit"
+                                LibraryFilter.WITH_LYRICS -> "Lagu Berlirik"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Tahan lagu untuk opsi",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 items(songs, key = { it.id }) { song ->
                     val isCurrent = playbackState.currentSong?.id == song.id
                     CleanSongRowCard(
@@ -420,86 +595,42 @@ fun LibraryScreen(
             },
             text = {
                 Column {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                actionTargetSong = null
-                                onSongClick(target)
-                            },
-                        color = Color.Transparent
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text("Putar Lagu")
+                    QuickActionRow(
+                        icon = Icons.Rounded.PlayArrow,
+                        label = "Putar Lagu",
+                        tint = MaterialTheme.colorScheme.primary,
+                        onClick = {
+                            actionTargetSong = null
+                            onSongClick(target)
                         }
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                actionTargetSong = null
-                                onToggleFavorite(target.id)
-                            },
-                        color = Color.Transparent
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = null,
-                                tint = Color(0xFFFB7185)
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(if (isFav) "Hapus dari Favorit" else "Tambah ke Favorit")
+                    )
+                    QuickActionRow(
+                        icon = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        label = if (isFav) "Hapus dari Favorit" else "Tambah ke Favorit",
+                        tint = Color(0xFFFB7185),
+                        onClick = {
+                            actionTargetSong = null
+                            onToggleFavorite(target.id)
                         }
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                actionTargetSong = null
-                                onAddToPlaylist(target)
-                            },
-                        color = Color.Transparent
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text("Tambah ke Playlist")
+                    )
+                    QuickActionRow(
+                        icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        label = "Tambah ke Playlist",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        onClick = {
+                            actionTargetSong = null
+                            onAddToPlaylist(target)
                         }
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable {
-                                actionTargetSong = null
-                                onEditSong(target)
-                            },
-                        color = Color.Transparent
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Edit, contentDescription = null)
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text("Edit Lagu, Cover & Lirik")
+                    )
+                    QuickActionRow(
+                        icon = Icons.Rounded.Edit,
+                        label = "Edit Lagu, Cover & Lirik",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        onClick = {
+                            actionTargetSong = null
+                            onEditSong(target)
                         }
-                    }
+                    )
                 }
             },
             confirmButton = {
@@ -512,16 +643,165 @@ fun LibraryScreen(
 }
 
 @Composable
+private fun TodayPickHeroCard(
+    song: Song,
+    totalSongs: Int,
+    isPlaying: Boolean,
+    onPlayClick: () -> Unit,
+    loadCoverBitmap: suspend (Song, Int) -> Bitmap?
+) {
+    val extras = LocalThemeExtras.current
+    GlassSurface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onPlayClick),
+        cornerRadius = 24.dp,
+        highlighted = true
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            extras.start.copy(alpha = 0.55f),
+                            extras.end.copy(alpha = 0.35f)
+                        )
+                    )
+                )
+                .padding(18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isPlaying) "Sedang Diputar" else "Pilihan Hari Ini",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.85f)
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = song.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "${song.artist} • $totalSongs Lagu",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    GlassCircleSurface(
+                        strong = true,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onPlayClick)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = "Putar",
+                                tint = extras.start,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                AlbumArtImage(
+                    song = song,
+                    loadBitmap = loadCoverBitmap,
+                    modifier = Modifier.size(116.dp),
+                    cornerRadius = 20.dp,
+                    maxSizePx = 360,
+                    iconSize = 42.dp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryCircleItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        GlassCircleSurface(
+            strong = selected,
+            modifier = Modifier.size(52.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = if (selected) LocalThemeExtras.current.start else Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun QuickActionRow(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        color = Color.Transparent
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, tint = tint)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(label)
+        }
+    }
+}
+
+@Composable
 private fun PermissionCard(
     onRequestPermission: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    GlassSurface(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        ),
-        shape = RoundedCornerShape(16.dp)
+        cornerRadius = 18.dp,
+        highlighted = true
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
@@ -556,19 +836,15 @@ private fun EmptyLibraryState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.MusicNote,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(36.dp)
-            )
+        GlassCircleSurface(modifier = Modifier.size(72.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(36.dp)
+                )
+            }
         }
         Spacer(modifier = Modifier.height(14.dp))
         Text(
@@ -601,30 +877,26 @@ fun CleanSongRowCard(
     onLongClick: () -> Unit = {},
     loadCoverBitmap: suspend (Song, Int) -> Bitmap?
 ) {
-    Surface(
+    GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(18.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
-        color = if (isCurrent) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        shape = RoundedCornerShape(14.dp)
+        cornerRadius = 18.dp,
+        highlighted = isCurrent
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AlbumArtImage(
                 song = song,
                 loadBitmap = loadCoverBitmap,
-                modifier = Modifier.size(54.dp),
-                cornerRadius = 10.dp,
+                modifier = Modifier.size(52.dp),
+                cornerRadius = 12.dp,
                 maxSizePx = 180,
                 iconSize = 24.dp
             )
@@ -633,68 +905,31 @@ fun CleanSongRowCard(
                 Text(
                     text = song.title,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${song.artist} • ${song.album}",
+                    text = song.artist,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 2.dp)
-                ) {
-                    if (song.durationMs > 0L) {
-                        Text(
-                            text = formatDuration(song.durationMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (song.lyrics.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Article,
-                                contentDescription = "Ada lirik",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text(
-                                text = "Lirik",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                    }
-                    if (song.trimStartMs > 0L || song.trimEndMs > 0L || kotlin.math.abs(song.playbackSpeed - 1.0f) > 0.02f) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCut,
-                            contentDescription = "Audio diedit",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                    if (song.isEdited) {
-                        Text(
-                            text = "• Diedit",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    if (isPlaying) {
-                        Text(
-                            text = "• Diputar",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            GlassCircleSurface(
+                strong = isCurrent,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Jeda" else "Putar",
+                        tint = if (isCurrent) LocalThemeExtras.current.start else Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -710,17 +945,13 @@ fun SongRowCard(
     onEditClick: () -> Unit,
     loadCoverBitmap: suspend (Song, Int) -> Bitmap?
 ) {
-    Surface(
+    GlassSurface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
-        color = if (isCurrent) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        shape = RoundedCornerShape(14.dp)
+        cornerRadius = 16.dp,
+        highlighted = isCurrent
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
@@ -729,8 +960,8 @@ fun SongRowCard(
             AlbumArtImage(
                 song = song,
                 loadBitmap = loadCoverBitmap,
-                modifier = Modifier.size(54.dp),
-                cornerRadius = 10.dp,
+                modifier = Modifier.size(52.dp),
+                cornerRadius = 12.dp,
                 maxSizePx = 180,
                 iconSize = 24.dp
             )
@@ -739,8 +970,7 @@ fun SongRowCard(
                 Text(
                     text = song.title,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -751,57 +981,6 @@ fun SongRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 2.dp)
-                ) {
-                    if (song.durationMs > 0L) {
-                        Text(
-                            text = formatDuration(song.durationMs),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (song.lyrics.isNotBlank()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Article,
-                                contentDescription = "Ada lirik",
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text(
-                                text = "Lirik",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                        }
-                    }
-                    if (song.trimStartMs > 0L || song.trimEndMs > 0L || kotlin.math.abs(song.playbackSpeed - 1.0f) > 0.02f) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCut,
-                            contentDescription = "Audio diedit",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                    if (song.isEdited) {
-                        Text(
-                            text = "• Diedit",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    if (isPlaying) {
-                        Text(
-                            text = "• Diputar",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
             }
             IconButton(onClick = onEditClick) {
                 Icon(
@@ -826,15 +1005,17 @@ fun MiniPlayerBar(
     loadCoverBitmap: suspend (Song, Int) -> Bitmap?,
     modifier: Modifier = Modifier
 ) {
+    val extras = LocalThemeExtras.current
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(22.dp))
             .clickable(onClick = onClick),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(16.dp),
-        tonalElevation = 6.dp
+        color = if (extras.isGlassTheme) Color.White.copy(alpha = 0.24f) else MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(22.dp),
+        border = if (extras.isGlassTheme) BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)) else null,
+        tonalElevation = 8.dp
     ) {
         Column {
             val progress = if (durationMs > 0L) {
@@ -845,20 +1026,20 @@ fun MiniPlayerBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.5.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surface
+                color = if (extras.isGlassTheme) Color(0xFFF472B6) else MaterialTheme.colorScheme.primary,
+                trackColor = Color.White.copy(alpha = 0.22f)
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AlbumArtImage(
                     song = song,
                     loadBitmap = loadCoverBitmap,
-                    modifier = Modifier.size(42.dp),
-                    cornerRadius = 8.dp,
+                    modifier = Modifier.size(44.dp),
+                    cornerRadius = 10.dp,
                     maxSizePx = 150,
                     iconSize = 20.dp
                 )
@@ -867,7 +1048,7 @@ fun MiniPlayerBar(
                     Text(
                         text = song.title,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -879,17 +1060,27 @@ fun MiniPlayerBar(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onTogglePlayPause) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isPlaying) "Jeda" else "Putar",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
+                GlassCircleSurface(
+                    strong = true,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onTogglePlayPause)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Jeda" else "Putar",
+                            tint = extras.start,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
                 IconButton(onClick = onSkipNext) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Berikutnya"
+                        contentDescription = "Berikutnya",
+                        tint = Color.White
                     )
                 }
             }
