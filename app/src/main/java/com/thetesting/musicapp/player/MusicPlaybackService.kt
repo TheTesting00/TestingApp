@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -90,6 +91,7 @@ class MusicPlaybackService : Service() {
     private var sleepTimerJob: Job? = null
     private var sleepTimerEndRealtimeMs: Long = 0L
     private var currentCoverBitmap: Bitmap? = null
+    private var defaultCoverBitmap: Bitmap? = null
     private lateinit var repository: MusicRepository
     private lateinit var audioManager: AudioManager
     private var mediaSession: MediaSession? = null
@@ -151,6 +153,11 @@ class MusicPlaybackService : Service() {
     override fun onCreate() {
         super.onCreate()
         repository = MusicRepository(applicationContext)
+        defaultCoverBitmap = try {
+            BitmapFactory.decodeResource(resources, R.drawable.default_music_cover)
+        } catch (_: Exception) {
+            null
+        }
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         _earphoneSettings.value = repository.loadEarphoneSettingsSync()
 
@@ -824,7 +831,7 @@ class MusicPlaybackService : Service() {
             .putString(MediaMetadata.METADATA_KEY_ALBUM, song.album)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, _playbackState.value.durationMs)
             .apply {
-                currentCoverBitmap?.let { putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
+                (currentCoverBitmap ?: defaultCoverBitmap)?.let { putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
             }
             .build()
         mediaSession?.setMetadata(metadata)
@@ -906,7 +913,7 @@ class MusicPlaybackService : Service() {
             .setSmallIcon(R.drawable.ic_music_note)
             .setContentTitle(song.title)
             .setContentText(statusBadge)
-            .setLargeIcon(currentCoverBitmap)
+            .setLargeIcon(currentCoverBitmap ?: defaultCoverBitmap)
             .setContentIntent(openAppIntent)
             .setOngoing(state.isPlaying)
             .setOnlyAlertOnce(true)
