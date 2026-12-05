@@ -19,7 +19,6 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaExtractor
 import android.media.MediaFormat
-import android.media.MediaMetadata
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.media.audiofx.BassBoost
@@ -27,8 +26,6 @@ import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
-import android.media.session.MediaSession
-import android.media.session.PlaybackState as PlatformPlaybackState
 import android.net.Uri
 import android.os.Binder
 import android.os.Build
@@ -36,11 +33,17 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
+import androidx.media.app.NotificationCompat as MediaNotificationCompat
+import com.thetesting.musicapp.LockscreenPlayerActivity
 import com.thetesting.musicapp.MainActivity
 import com.thetesting.musicapp.R
 import com.thetesting.musicapp.data.MusicRepository
+import com.thetesting.musicapp.widget.MusicAppWidgetProvider
 import com.thetesting.musicapp.model.AudioQualityMode
 import com.thetesting.musicapp.model.EarphoneConnectionType
 import com.thetesting.musicapp.model.EarphoneSettings
@@ -102,7 +105,12 @@ class MusicPlaybackService : Service() {
     private var defaultCoverBitmap: Bitmap? = null
     private lateinit var repository: MusicRepository
     private lateinit var audioManager: AudioManager
-    private var mediaSession: MediaSession? = null
+    private var mediaSession: MediaSessionCompat? = null
+    private lateinit var dynamicIslandOverlay: DynamicIslandOverlay
+    private var isAppInForeground = true
+    private var lockscreenOverlayEnabled = false
+    private var dynamicIslandOverlayEnabled = true
+    private var islandDismissedByUser = false
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
@@ -193,6 +201,22 @@ class MusicPlaybackService : Service() {
         }
     }
 
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                if (lockscreenOverlayEnabled && _playbackState.value.isPlaying && _playbackState.value.currentSong != null) {
+                    val lockIntent = Intent(applicationContext, LockscreenPlayerActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                    try {
+                        startActivity(lockIntent)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         repository = MusicRepository(applicationContext)
@@ -204,6 +228,23 @@ class MusicPlaybackService : Service() {
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         _earphoneSettings.value = repository.loadEarphoneSettingsSync()
 
+        dynamicIslandOverlay = DynamicIslandOverlay(
+            context = applicationContext,
+            onPlayPause = { togglePlayPause() },
+            onPrevious = { skipPrevious() },
+            onNext = { skipNext() },
+            onDismissTemp = {
+                islandDismissedByUser = true
+                dynamicIslandOverlay.hide()
+            }
+        )
+
+        serviceScope.launch {
+            val appearance = repository.loadAppearanceSettings()
+            lockscreenOverlayEnabled = appearance.lockscreenOverlayEnabled
+            dynamicIslandOverlayEnabled = appearance.dynamicIslandOverlayEnabled
+        }
+
         createNotificationChannel()
         initMediaSession()
         refreshEarphoneStatus()
@@ -214,6 +255,13 @@ class MusicPlaybackService : Service() {
             registerReceiver(noisyReceiver, filter, RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(noisyReceiver, filter)
+        }
+
+        val screenFilter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenOffReceiver, screenFilter, RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(screenOffReceiver, screenFilter)
         }
     }
 
@@ -230,8 +278,16 @@ class MusicPlaybackService : Service() {
     }
 
     private fun initMediaSession() {
-        mediaSession = MediaSession(this, "MusikKuSession").apply {
-            setCallback(object : MediaSession.Callback() {
+        val openAppPending = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        mediaSession = MediaSessionCompat(this, "MySmileMediaSession").apply {
+            setSessionActivity(openAppPending)
+            setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
                     if (!_playbackState.value.isPlaying) togglePlayPause()
                 }
@@ -252,12 +308,12 @@ class MusicPlaybackService : Service() {
                     seekTo(pos)
                 }
 
-                override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+                override fun onMediaButtonEvent(mediaButtonEvent: Intent): Boolean {
                     val keyEvent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                        mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
                     } else {
                         @Suppress("DEPRECATION")
-                        mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                        mediaButtonEvent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
                     }
                     if (keyEvent != null && keyEvent.action == KeyEvent.ACTION_DOWN) {
                         when (keyEvent.keyCode) {
@@ -283,11 +339,27 @@ class MusicPlaybackService : Service() {
                             }
                         }
                     }
-                    return super.onMediaButtonEvent(mediaButtonIntent)
+                    return super.onMediaButtonEvent(mediaButtonEvent)
                 }
             })
             isActive = true
         }
+    }
+
+    fun setAppForeground(inForeground: Boolean) {
+        isAppInForeground = inForeground
+        if (inForeground) {
+            islandDismissedByUser = false
+            dynamicIslandOverlay.hide()
+        } else {
+            syncExternalSurfaces()
+        }
+    }
+
+    fun updateOverlayFlags(lockscreenEnabled: Boolean, dynamicIslandEnabled: Boolean) {
+        lockscreenOverlayEnabled = lockscreenEnabled
+        dynamicIslandOverlayEnabled = dynamicIslandEnabled
+        syncExternalSurfaces()
     }
 
     fun refreshEarphoneStatus() {
@@ -395,6 +467,7 @@ class MusicPlaybackService : Service() {
         }
         updateMediaSessionState()
         updateNotification()
+        syncExternalSurfaces()
     }
 
     private fun pauseFromExternal() {
@@ -405,6 +478,7 @@ class MusicPlaybackService : Service() {
             stopProgressTicker()
             updateMediaSessionState()
             updateNotification()
+            syncExternalSurfaces()
         }
     }
 
@@ -655,8 +729,10 @@ class MusicPlaybackService : Service() {
                 }
                 updateMediaSessionMetadata()
                 showForegroundNotification()
+                syncExternalSurfaces()
             }
             showForegroundNotification()
+            syncExternalSurfaces()
         } catch (e: Exception) {
             player.release()
             _playbackState.update {
@@ -1043,13 +1119,15 @@ class MusicPlaybackService : Service() {
 
     private fun updateMediaSessionMetadata() {
         val song = _playbackState.value.currentSong ?: return
-        val metadata = MediaMetadata.Builder()
-            .putString(MediaMetadata.METADATA_KEY_TITLE, song.title)
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, song.artist)
-            .putString(MediaMetadata.METADATA_KEY_ALBUM, song.album)
-            .putLong(MediaMetadata.METADATA_KEY_DURATION, _playbackState.value.durationMs)
+        val metadata = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, song.title)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, song.artist)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, song.album)
+            .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, _playbackState.value.durationMs)
             .apply {
-                (currentCoverBitmap ?: defaultCoverBitmap)?.let { putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
+                (currentCoverBitmap ?: defaultCoverBitmap)?.let {
+                    putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it)
+                }
             }
             .build()
         mediaSession?.setMetadata(metadata)
@@ -1057,25 +1135,40 @@ class MusicPlaybackService : Service() {
 
     private fun updateMediaSessionState() {
         val state = _playbackState.value
-        val platformState = if (state.isPlaying) {
-            PlatformPlaybackState.STATE_PLAYING
+        val compatState = if (state.isPlaying) {
+            PlaybackStateCompat.STATE_PLAYING
         } else {
-            PlatformPlaybackState.STATE_PAUSED
+            PlaybackStateCompat.STATE_PAUSED
         }
         val speed = state.currentSong?.playbackSpeed ?: 1.0f
-        val actions = PlatformPlaybackState.ACTION_PLAY or
-            PlatformPlaybackState.ACTION_PAUSE or
-            PlatformPlaybackState.ACTION_PLAY_PAUSE or
-            PlatformPlaybackState.ACTION_SKIP_TO_NEXT or
-            PlatformPlaybackState.ACTION_SKIP_TO_PREVIOUS or
-            PlatformPlaybackState.ACTION_SEEK_TO
+        val actions = PlaybackStateCompat.ACTION_PLAY or
+            PlaybackStateCompat.ACTION_PAUSE or
+            PlaybackStateCompat.ACTION_PLAY_PAUSE or
+            PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+            PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+            PlaybackStateCompat.ACTION_SEEK_TO
 
         mediaSession?.setPlaybackState(
-            PlatformPlaybackState.Builder()
+            PlaybackStateCompat.Builder()
                 .setActions(actions)
-                .setState(platformState, state.positionMs, speed)
+                .setState(compatState, state.positionMs, speed)
                 .build()
         )
+    }
+
+    private fun syncExternalSurfaces() {
+        val state = _playbackState.value
+        val cover = currentCoverBitmap
+        MusicAppWidgetProvider.updateAllWidgets(applicationContext, state, cover)
+
+        val song = state.currentSong
+        if (!isAppInForeground && dynamicIslandOverlayEnabled && !islandDismissedByUser && song != null && state.isPlaying) {
+            dynamicIslandOverlay.showOrUpdate(song, state.isPlaying, cover)
+        } else if (isAppInForeground || !dynamicIslandOverlayEnabled || song == null) {
+            dynamicIslandOverlay.hide()
+        } else if (!isAppInForeground && dynamicIslandOverlayEnabled && !islandDismissedByUser) {
+            dynamicIslandOverlay.showOrUpdate(song, state.isPlaying, cover)
+        }
     }
 
     private fun showForegroundNotification() {
@@ -1127,15 +1220,23 @@ class MusicPlaybackService : Service() {
             "${song.artist} • ${song.album}$timerBadge"
         }
 
+        val mediaStyle = MediaNotificationCompat.MediaStyle()
+            .setShowActionsInCompactView(0, 1, 2)
+        mediaSession?.sessionToken?.let { token ->
+            mediaStyle.setMediaSession(token)
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_music_note)
             .setContentTitle(song.title)
             .setContentText(statusBadge)
+            .setSubText("MySmile")
             .setLargeIcon(currentCoverBitmap ?: defaultCoverBitmap)
             .setContentIntent(openAppIntent)
             .setOngoing(state.isPlaying)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setStyle(mediaStyle)
             .addAction(android.R.drawable.ic_media_previous, "Sebelumnya", prevPending)
             .addAction(playPauseIcon, playPauseLabel, playPausePending)
             .addAction(android.R.drawable.ic_media_next, "Berikutnya", nextPending)
@@ -1169,6 +1270,8 @@ class MusicPlaybackService : Service() {
     override fun onDestroy() {
         try { audioManager.unregisterAudioDeviceCallback(audioDeviceCallback) } catch (_: Exception) {}
         try { unregisterReceiver(noisyReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(screenOffReceiver) } catch (_: Exception) {}
+        dynamicIslandOverlay.hide()
         abandonAudioFocus()
         sleepTimerJob?.cancel()
         mediaSession?.release()

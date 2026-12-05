@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -116,6 +117,7 @@ fun LibraryScreen(
     onToggleFavorite: (String) -> Unit,
     onAddToPlaylist: (Song) -> Unit,
     onEditSong: (Song) -> Unit,
+    onHideSong: (String) -> Unit,
     loadCoverBitmap: suspend (Song, Int) -> Bitmap?,
     bottomSpacerHeight: PaddingValues = PaddingValues(bottom = 90.dp)
 ) {
@@ -511,7 +513,7 @@ fun LibraryScreen(
                     }
                 }
 
-                if (audioFilter.hideSmallAudio && hiddenSmallAudioCount > 0) {
+                if (hiddenSmallAudioCount > 0) {
                     item(key = "hidden_filter_banner") {
                         GlassSurface(
                             modifier = Modifier
@@ -532,7 +534,7 @@ fun LibraryScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "$hiddenSmallAudioCount berkas kecil (< ${formatKbLabel(audioFilter.minFileSizeKb)}) disembunyikan • Atur",
+                                    text = "$hiddenSmallAudioCount lagu disembunyikan • Atur di Pengaturan",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -629,6 +631,15 @@ fun LibraryScreen(
                         onClick = {
                             actionTargetSong = null
                             onEditSong(target)
+                        }
+                    )
+                    QuickActionRow(
+                        icon = Icons.Rounded.VisibilityOff,
+                        label = "Sembunyikan Lagu Ini",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        onClick = {
+                            actionTargetSong = null
+                            onHideSong(target.id)
                         }
                     )
                 }

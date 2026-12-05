@@ -82,13 +82,16 @@ data class EarphoneSettings(
 
 data class AppAppearanceSettings(
     val themeId: AppThemeId = AppThemeId.DREAMY_GLASS,
-    val navBarStyleId: NavBarStyleId = NavBarStyleId.FLOATING_DETACHED
+    val navBarStyleId: NavBarStyleId = NavBarStyleId.FLOATING_DETACHED,
+    val lockscreenOverlayEnabled: Boolean = false,
+    val dynamicIslandOverlayEnabled: Boolean = true
 )
 
 data class AudioFilterSettings(
     val hideSmallAudio: Boolean = false,
     val minFileSizeKb: Int = 500,
-    val minDurationSeconds: Int = 0
+    val minDurationSeconds: Int = 0,
+    val hiddenSongIds: Set<String> = emptySet()
 )
 
 data class Playlist(

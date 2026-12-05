@@ -244,7 +244,12 @@ class MusicRepository(private val context: Context) {
             }
             val navStyle = NavBarStyleId.entries.find { it.name == obj.optString("navBarStyleId") }
                 ?: NavBarStyleId.FLOATING_DETACHED
-            AppAppearanceSettings(themeId = theme, navBarStyleId = navStyle)
+            AppAppearanceSettings(
+                themeId = theme,
+                navBarStyleId = navStyle,
+                lockscreenOverlayEnabled = obj.optBoolean("lockscreenOverlayEnabled", false),
+                dynamicIslandOverlayEnabled = obj.optBoolean("dynamicIslandOverlayEnabled", true)
+            )
         } catch (_: Exception) {
             AppAppearanceSettings()
         }
@@ -255,6 +260,8 @@ class MusicRepository(private val context: Context) {
             put("uiVersion", 2)
             put("themeId", settings.themeId.name)
             put("navBarStyleId", settings.navBarStyleId.name)
+            put("lockscreenOverlayEnabled", settings.lockscreenOverlayEnabled)
+            put("dynamicIslandOverlayEnabled", settings.dynamicIslandOverlayEnabled)
         }
         appearanceFile.writeText(obj.toString())
     }
@@ -314,10 +321,17 @@ class MusicRepository(private val context: Context) {
         if (!audioFilterFile.exists()) return@withContext AudioFilterSettings()
         try {
             val obj = JSONObject(audioFilterFile.readText())
+            val hiddenArr = obj.optJSONArray("hiddenSongIds") ?: JSONArray()
+            val hiddenSet = LinkedHashSet<String>()
+            for (i in 0 until hiddenArr.length()) {
+                val sid = hiddenArr.optString(i)
+                if (sid.isNotBlank()) hiddenSet.add(sid)
+            }
             AudioFilterSettings(
                 hideSmallAudio = obj.optBoolean("hideSmallAudio", false),
                 minFileSizeKb = obj.optInt("minFileSizeKb", 500).coerceIn(10, 51200),
-                minDurationSeconds = obj.optInt("minDurationSeconds", 0).coerceIn(0, 600)
+                minDurationSeconds = obj.optInt("minDurationSeconds", 0).coerceIn(0, 600),
+                hiddenSongIds = hiddenSet
             )
         } catch (_: Exception) {
             AudioFilterSettings()
@@ -329,6 +343,7 @@ class MusicRepository(private val context: Context) {
             put("hideSmallAudio", settings.hideSmallAudio)
             put("minFileSizeKb", settings.minFileSizeKb)
             put("minDurationSeconds", settings.minDurationSeconds)
+            put("hiddenSongIds", JSONArray(settings.hiddenSongIds.toList()))
         }
         audioFilterFile.writeText(obj.toString())
     }

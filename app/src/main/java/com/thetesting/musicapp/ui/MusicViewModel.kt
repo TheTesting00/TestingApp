@@ -97,8 +97,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _songs,
         _audioFilter
     ) { allSongs, filterSettings ->
-        if (!filterSettings.hideSmallAudio) 0
-        else allSongs.size - filterBySizeAndDuration(allSongs, filterSettings).size
+        allSongs.size - filterBySizeAndDuration(allSongs, filterSettings).size
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val filteredSongs: StateFlow<List<Song>> = combine(
@@ -124,10 +123,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private fun filterBySizeAndDuration(songs: List<Song>, settings: AudioFilterSettings): List<Song> {
-        if (!settings.hideSmallAudio) return songs
         val minBytes = settings.minFileSizeKb.toLong() * 1024L
         val minDurMs = settings.minDurationSeconds.toLong() * 1000L
         return songs.filter { song ->
+            if (song.id in settings.hiddenSongIds) return@filter false
+            if (!settings.hideSmallAudio) return@filter true
             val sizeOk = song.sizeBytes <= 0L || song.sizeBytes >= minBytes
             val durOk = minDurMs <= 0L || song.durationMs <= 0L || song.durationMs >= minDurMs
             sizeOk && durOk
@@ -160,6 +160,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 }
             )
             svc.refreshEarphoneStatus()
+            val app = _appearance.value
+            svc.updateOverlayFlags(app.lockscreenOverlayEnabled, app.dynamicIslandOverlayEnabled)
+            svc.setAppForeground(true)
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -220,6 +223,51 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _appearance.value = updated
         viewModelScope.launch { repository.saveAppearanceSettings(updated) }
         _statusMessage.value = "Gaya navigasi ${styleId.displayName} diterapkan"
+    }
+
+    fun setLockscreenOverlayEnabled(enabled: Boolean) {
+        val updated = _appearance.value.copy(lockscreenOverlayEnabled = enabled)
+        _appearance.value = updated
+        playbackService?.updateOverlayFlags(updated.lockscreenOverlayEnabled, updated.dynamicIslandOverlayEnabled)
+        viewModelScope.launch { repository.saveAppearanceSettings(updated) }
+        _statusMessage.value = if (enabled) "Pemutar layar kunci penuh aktif" else "Pemutar layar kunci penuh nonaktif"
+    }
+
+    fun setDynamicIslandOverlayEnabled(enabled: Boolean) {
+        val updated = _appearance.value.copy(dynamicIslandOverlayEnabled = enabled)
+        _appearance.value = updated
+        playbackService?.updateOverlayFlags(updated.lockscreenOverlayEnabled, updated.dynamicIslandOverlayEnabled)
+        viewModelScope.launch { repository.saveAppearanceSettings(updated) }
+        _statusMessage.value = if (enabled) "Dynamic Island melayang aktif" else "Dynamic Island melayang nonaktif"
+    }
+
+    fun setAppInForeground(inForeground: Boolean) {
+        playbackService?.setAppForeground(inForeground)
+    }
+
+    fun toggleHideSong(songId: String) {
+        val current = _audioFilter.value
+        val nextSet = current.hiddenSongIds.toMutableSet()
+        val hidden = if (songId in nextSet) {
+            nextSet.remove(songId)
+            false
+        } else {
+            nextSet.add(songId)
+            true
+        }
+        val updated = current.copy(hiddenSongIds = nextSet)
+        _audioFilter.value = updated
+        viewModelScope.launch { repository.saveAudioFilterSettings(updated) }
+        _statusMessage.value = if (hidden) "Lagu disembunyikan dari daftar" else "Lagu ditampilkan kembali"
+    }
+
+    fun unhideAllSongs() {
+        val current = _audioFilter.value
+        if (current.hiddenSongIds.isEmpty()) return
+        val updated = current.copy(hiddenSongIds = emptySet())
+        _audioFilter.value = updated
+        viewModelScope.launch { repository.saveAudioFilterSettings(updated) }
+        _statusMessage.value = "Semua lagu tersembunyi ditampilkan kembali"
     }
 
     fun updateEarphoneSettings(settings: EarphoneSettings) {

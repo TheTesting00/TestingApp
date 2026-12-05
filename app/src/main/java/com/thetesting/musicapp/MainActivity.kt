@@ -3,9 +3,11 @@ package com.thetesting.musicapp
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -13,15 +15,32 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,29 +48,41 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.thetesting.musicapp.data.PrivateVaultRepository
 import com.thetesting.musicapp.model.Song
 import com.thetesting.musicapp.ui.MusicViewModel
 import com.thetesting.musicapp.ui.components.AddToPlaylistDialog
 import com.thetesting.musicapp.ui.components.DreamyBackgroundBox
+import com.thetesting.musicapp.ui.components.GlassSurface
 import com.thetesting.musicapp.ui.components.SleepTimerDialog
+import com.thetesting.musicapp.ui.components.SplashLoadingOverlay
 import com.thetesting.musicapp.ui.screens.CollectionsScreen
 import com.thetesting.musicapp.ui.screens.EarphoneScreen
 import com.thetesting.musicapp.ui.screens.EditHubScreen
 import com.thetesting.musicapp.ui.screens.EditSongSheet
 import com.thetesting.musicapp.ui.screens.LibraryScreen
 import com.thetesting.musicapp.ui.screens.MiniPlayerBar
+import com.thetesting.musicapp.ui.screens.NowPlayingContent
 import com.thetesting.musicapp.ui.screens.NowPlayingScreen
 import com.thetesting.musicapp.ui.screens.PrivateVaultScreen
 import com.thetesting.musicapp.ui.screens.SettingsScreen
 import com.thetesting.musicapp.ui.screens.ThemeScreen
 import com.thetesting.musicapp.ui.theme.MusikKuTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class AppScreen {
@@ -93,8 +124,10 @@ class MainActivity : ComponentActivity() {
                 val eqBandLabels by vm.eqBandLabels.collectAsState()
                 val statusMessage by vm.statusMessage.collectAsState()
 
-                var currentScreen by remember { mutableStateOf(AppScreen.LIBRARY) }
-                var collectionsInitialTab by remember { mutableIntStateOf(0) }
+                var currentScreen by rememberSaveable { mutableStateOf(AppScreen.LIBRARY) }
+                var collectionsInitialTab by rememberSaveable { mutableIntStateOf(0) }
+                var splashDone by rememberSaveable { mutableStateOf(false) }
+
                 var showNowPlaying by remember { mutableStateOf(false) }
                 var showSleepTimerDialog by remember { mutableStateOf(false) }
                 var editingSong by remember { mutableStateOf<Song?>(null) }
@@ -103,8 +136,30 @@ class MainActivity : ComponentActivity() {
                 var importedLyricsText by remember { mutableStateOf<String?>(null) }
 
                 val scope = rememberCoroutineScope()
+                val lifecycleOwner = LocalLifecycleOwner.current
+                val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-                // Intercept hardware / gesture back button to return to Library first
+                LaunchedEffect(Unit) {
+                    if (!splashDone) {
+                        delay(1350L)
+                        splashDone = true
+                    }
+                }
+
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_START -> vm.setAppInForeground(true)
+                            Lifecycle.Event.ON_STOP -> vm.setAppInForeground(false)
+                            else -> Unit
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
+
                 BackHandler(enabled = currentScreen != AppScreen.LIBRARY) {
                     currentScreen = AppScreen.LIBRARY
                 }
@@ -223,14 +278,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val bottomContentPadding = PaddingValues(
-                    bottom = if (playbackState.currentSong != null) 96.dp else 24.dp
+                    bottom = if (!isLandscape && playbackState.currentSong != null) 96.dp else 24.dp
                 )
 
-                DreamyBackgroundBox(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                ) {
+                val screenRenderer: @Composable () -> Unit = {
                     when (currentScreen) {
                         AppScreen.LIBRARY -> {
                             LibraryScreen(
@@ -279,6 +330,7 @@ class MainActivity : ComponentActivity() {
                                     importedLyricsText = null
                                     editingSong = song
                                 },
+                                onHideSong = vm::toggleHideSong,
                                 loadCoverBitmap = vm::loadCoverBitmap,
                                 bottomSpacerHeight = bottomContentPadding
                             )
@@ -333,13 +385,28 @@ class MainActivity : ComponentActivity() {
 
                         AppScreen.SETTINGS -> {
                             SettingsScreen(
+                                allSongs = allSongs,
                                 audioFilter = audioFilter,
                                 earphoneSettings = earphoneSettings,
+                                appearance = appearance,
                                 hiddenCount = hiddenSmallAudioCount,
                                 totalCount = allSongs.size,
                                 onBack = { currentScreen = AppScreen.LIBRARY },
                                 onUpdateAudioFilter = vm::updateAudioFilter,
+                                onToggleHideSong = vm::toggleHideSong,
+                                onUnhideAllSongs = vm::unhideAllSongs,
                                 onUpdateEarphoneSettings = vm::updateEarphoneSettings,
+                                onToggleLockscreenOverlay = vm::setLockscreenOverlayEnabled,
+                                onToggleDynamicIslandOverlay = { enabled ->
+                                    vm.setDynamicIslandOverlayEnabled(enabled)
+                                    if (enabled && !Settings.canDrawOverlays(this@MainActivity)) {
+                                        openOverlayPermissionSettings()
+                                    }
+                                },
+                                onPreviewLockscreen = {
+                                    startActivity(Intent(this@MainActivity, LockscreenPlayerActivity::class.java))
+                                },
+                                onOpenOverlayPermission = { openOverlayPermissionSettings() },
                                 onOpenEarphoneStudio = { currentScreen = AppScreen.EARPHONE },
                                 onOpenTheme = { currentScreen = AppScreen.THEME },
                                 onOpenTimer = { showSleepTimerDialog = true },
@@ -368,32 +435,143 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
 
-                    // Floating Mini Player (Popup saat memutar musik)
-                    val currentSong = playbackState.currentSong
-                    if (currentSong != null) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .fillMaxWidth()
-                                .navigationBarsPadding()
-                                .padding(bottom = 8.dp)
-                        ) {
-                            MiniPlayerBar(
-                                song = currentSong,
-                                isPlaying = playbackState.isPlaying,
-                                positionMs = playbackState.positionMs,
-                                durationMs = playbackState.durationMs,
-                                onClick = { showNowPlaying = true },
-                                onTogglePlayPause = vm::togglePlayPause,
-                                onSkipNext = vm::skipNext,
-                                loadCoverBitmap = vm::loadCoverBitmap
-                            )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    DreamyBackgroundBox(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                    ) {
+                        if (isLandscape) {
+                            // Two-Pane Landscape Layout: Left = Player, Right = Music List / Menus
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .navigationBarsPadding()
+                            ) {
+                                GlassSurface(
+                                    modifier = Modifier
+                                        .weight(0.44f)
+                                        .fillMaxHeight()
+                                        .padding(start = 12.dp, top = 8.dp, bottom = 12.dp),
+                                    cornerRadius = 24.dp
+                                ) {
+                                    val activeSong = playbackState.currentSong
+                                    if (activeSong != null) {
+                                        NowPlayingContent(
+                                            playbackState = playbackState,
+                                            isFavorite = activeSong.id in favoriteIds,
+                                            showDismissButton = false,
+                                            onDismiss = {},
+                                            onTogglePlayPause = vm::togglePlayPause,
+                                            onSeekTo = vm::seekTo,
+                                            onSkipPrevious = vm::skipPrevious,
+                                            onSkipNext = vm::skipNext,
+                                            onToggleShuffle = vm::toggleShuffle,
+                                            onCycleRepeat = vm::cycleRepeatMode,
+                                            onToggleFavorite = vm::toggleFavorite,
+                                            onAddToPlaylist = { song -> playlistTargetSong = song },
+                                            onEditSong = { song ->
+                                                pendingCoverUri = null
+                                                importedLyricsText = null
+                                                editingSong = song
+                                            },
+                                            onOpenTimer = { showSleepTimerDialog = true },
+                                            loadCoverBitmap = vm::loadCoverBitmap,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(14.dp)
+                                        )
+                                    } else {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(20.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.MusicNote,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(52.dp)
+                                            )
+                                            Spacer(modifier = Modifier.height(12.dp))
+                                            Text(
+                                                text = "Belum Ada Lagu Diputar",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Text(
+                                                text = "Pilih lagu di sebelah kanan untuk memutar",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color.White.copy(alpha = 0.8f),
+                                                textAlign = TextAlign.Center
+                                            )
+                                            if (songs.isNotEmpty()) {
+                                                Spacer(modifier = Modifier.height(14.dp))
+                                                Button(onClick = { vm.playSong(songs.first()) }) {
+                                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Putar Lagu Pertama")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(0.56f)
+                                        .fillMaxHeight()
+                                ) {
+                                    screenRenderer()
+                                }
+                            }
+                        } else {
+                            // Portrait Layout + Floating Mini Player Popup
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                screenRenderer()
+
+                                val currentSong = playbackState.currentSong
+                                if (currentSong != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .navigationBarsPadding()
+                                            .padding(bottom = 8.dp)
+                                    ) {
+                                        MiniPlayerBar(
+                                            song = currentSong,
+                                            isPlaying = playbackState.isPlaying,
+                                            positionMs = playbackState.positionMs,
+                                            durationMs = playbackState.durationMs,
+                                            onClick = { showNowPlaying = true },
+                                            onTogglePlayPause = vm::togglePlayPause,
+                                            onSkipNext = vm::skipNext,
+                                            loadCoverBitmap = vm::loadCoverBitmap
+                                        )
+                                    }
+                                }
+                            }
                         }
+                    }
+
+                    // Splash Loading Animation when opening the app
+                    AnimatedVisibility(
+                        visible = !splashDone,
+                        exit = fadeOut(animationSpec = tween(durationMillis = 450))
+                    ) {
+                        SplashLoadingOverlay()
                     }
                 }
 
-                if (showNowPlaying && playbackState.currentSong != null) {
+                if (!isLandscape && showNowPlaying && playbackState.currentSong != null) {
                     val activeSong = playbackState.currentSong!!
                     NowPlayingScreen(
                         playbackState = playbackState,
@@ -484,6 +662,18 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    private fun openOverlayPermissionSettings() {
+        try {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Buka Setelan HP > Tampilkan di atas aplikasi lain untuk MySmile", Toast.LENGTH_LONG).show()
         }
     }
 

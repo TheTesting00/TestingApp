@@ -1,7 +1,6 @@
 package com.thetesting.musicapp.ui.screens
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,6 +91,56 @@ fun NowPlayingScreen(
     onOpenTimer: () -> Unit,
     loadCoverBitmap: suspend (Song, Int) -> Bitmap?
 ) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        DreamyBackgroundBox {
+            NowPlayingContent(
+                playbackState = playbackState,
+                isFavorite = isFavorite,
+                showDismissButton = true,
+                onDismiss = onDismiss,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeekTo = onSeekTo,
+                onSkipPrevious = onSkipPrevious,
+                onSkipNext = onSkipNext,
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+                onToggleFavorite = onToggleFavorite,
+                onAddToPlaylist = onAddToPlaylist,
+                onEditSong = onEditSong,
+                onOpenTimer = onOpenTimer,
+                loadCoverBitmap = loadCoverBitmap,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 22.dp, vertical = 14.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun NowPlayingContent(
+    playbackState: PlaybackState,
+    isFavorite: Boolean,
+    showDismissButton: Boolean,
+    onDismiss: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleFavorite: (String) -> Unit,
+    onAddToPlaylist: (Song) -> Unit,
+    onEditSong: (Song) -> Unit,
+    onOpenTimer: () -> Unit,
+    loadCoverBitmap: suspend (Song, Int) -> Bitmap?,
+    modifier: Modifier = Modifier
+) {
     val song = playbackState.currentSong ?: return
     var showLyrics by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -99,333 +148,327 @@ fun NowPlayingScreen(
     var dragValue by remember { mutableFloatStateOf(0f) }
     val extras = LocalThemeExtras.current
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        DreamyBackgroundBox {
+    Column(modifier = modifier) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            if (showDismissButton) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Tutup layar putar",
+                        tint = Color.White,
+                        modifier = Modifier.size(30.dp)
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.size(40.dp))
+            }
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 22.dp, vertical = 14.dp)
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.weight(1f)
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Tutup layar putar",
-                            tint = Color.White,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = if (showLyrics) "Lirik Lagu" else "Sedang Diputar",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = if (playbackState.audioQualityLabel.isNotBlank()) {
-                                playbackState.audioQualityLabel
-                            } else {
-                                "MySmile • ${song.album}"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Box {
-                        IconButton(onClick = { showMoreMenu = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "Opsi lagu",
-                                tint = Color.White
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showMoreMenu,
-                            onDismissRequest = { showMoreMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(if (showLyrics) "Lihat Cover Album" else "Lihat Lirik") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = if (showLyrics) Icons.Rounded.Album else Icons.Rounded.Article,
-                                        contentDescription = null
-                                    )
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    showLyrics = !showLyrics
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Tambah ke Playlist") },
-                                leadingIcon = {
-                                    Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onAddToPlaylist(song)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Edit Lagu, Cover & Lirik") },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Edit, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onEditSong(song)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Timer Pemutar Musik") },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Timer, contentDescription = null)
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onOpenTimer()
-                                }
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Album Art or Lyrics
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!showLyrics) {
-                        AlbumArtImage(
-                            song = song,
-                            loadBitmap = loadCoverBitmap,
-                            modifier = Modifier
-                                .fillMaxWidth(0.9f)
-                                .aspectRatio(1f)
-                                .shadow(18.dp, RoundedCornerShape(28.dp)),
-                            cornerRadius = 28.dp,
-                            maxSizePx = 900,
-                            iconSize = 86.dp
-                        )
-                    } else {
-                        LyricsViewer(
-                            song = song,
-                            positionMs = playbackState.positionMs,
-                            onEditClick = { onEditSong(song) }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Title + Artist + White Circular Heart Button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = song.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = song.artist,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.82f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    GlassCircleSurface(
-                        strong = true,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .clickable { onToggleFavorite(song.id) }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = if (isFavorite) "Hapus dari Favorit" else "Tambah ke Favorit",
-                                tint = if (isFavorite) Color(0xFFEC4899) else extras.start,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Pink-Purple Progress Slider
-                val duration = playbackState.durationMs.coerceAtLeast(1L).toFloat()
-                val currentPos = if (isDraggingSlider) dragValue else playbackState.positionMs.toFloat()
-
-                Slider(
-                    value = currentPos.coerceIn(0f, duration),
-                    onValueChange = {
-                        isDraggingSlider = true
-                        dragValue = it
-                    },
-                    onValueChangeFinished = {
-                        isDraggingSlider = false
-                        onSeekTo(dragValue.toLong())
-                    },
-                    valueRange = 0f..duration,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFFF472B6),
-                        activeTrackColor = Color(0xFFF472B6),
-                        inactiveTrackColor = Color.White.copy(alpha = 0.28f)
-                    )
+                Text(
+                    text = if (showLyrics) "Lirik Lagu" else "Sedang Diputar",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = formatDuration(currentPos.toLong()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.85f)
-                    )
-                    Text(
-                        text = formatDuration(playbackState.durationMs),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.85f)
+                Text(
+                    text = if (playbackState.audioQualityLabel.isNotBlank()) {
+                        playbackState.audioQualityLabel
+                    } else {
+                        "MySmile • ${song.album}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box {
+                IconButton(onClick = { showMoreMenu = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Opsi lagu",
+                        tint = Color.White
                     )
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Main Controls with Large White Circle Play/Pause
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                DropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false }
                 ) {
-                    IconButton(onClick = onToggleShuffle) {
-                        Icon(
-                            imageVector = Icons.Rounded.Shuffle,
-                            contentDescription = "Acak",
-                            tint = if (playbackState.isShuffle) Color.White else Color.White.copy(alpha = 0.65f)
-                        )
-                    }
-                    IconButton(
-                        onClick = onSkipPrevious,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipPrevious,
-                            contentDescription = "Sebelumnya",
-                            tint = Color.White,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
-                    GlassCircleSurface(
-                        strong = true,
-                        modifier = Modifier
-                            .size(72.dp)
-                            .shadow(12.dp, CircleShape)
-                            .clip(CircleShape)
-                            .clickable(onClick = onTogglePlayPause)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (playbackState.isPlaying) "Jeda" else "Putar",
-                                tint = extras.start,
-                                modifier = Modifier.size(38.dp)
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onSkipNext,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = "Berikutnya",
-                            tint = Color.White,
-                            modifier = Modifier.size(34.dp)
-                        )
-                    }
-                    IconButton(onClick = onCycleRepeat) {
-                        Icon(
-                            imageVector = if (playbackState.repeatMode == RepeatMode.ONE) {
-                                Icons.Rounded.RepeatOne
-                            } else {
-                                Icons.Rounded.Repeat
-                            },
-                            contentDescription = "Ulangi",
-                            tint = if (playbackState.repeatMode != RepeatMode.OFF) Color.White else Color.White.copy(alpha = 0.65f)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Bottom Glass Action Dock (matching Screen 2)
-                GlassSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 22.dp
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { showLyrics = !showLyrics }) {
+                    DropdownMenuItem(
+                        text = { Text(if (showLyrics) "Lihat Cover Album" else "Lihat Lirik") },
+                        leadingIcon = {
                             Icon(
                                 imageVector = if (showLyrics) Icons.Rounded.Album else Icons.Rounded.Article,
-                                contentDescription = if (showLyrics) "Cover" else "Lirik",
-                                tint = if (showLyrics) Color(0xFFF472B6) else Color.White
+                                contentDescription = null
                             )
+                        },
+                        onClick = {
+                            showMoreMenu = false
+                            showLyrics = !showLyrics
                         }
-                        IconButton(onClick = { onAddToPlaylist(song) }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                contentDescription = "Tambah ke Playlist",
-                                tint = Color.White
-                            )
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Tambah ke Playlist") },
+                        leadingIcon = {
+                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
+                        },
+                        onClick = {
+                            showMoreMenu = false
+                            onAddToPlaylist(song)
                         }
-                        IconButton(onClick = onOpenTimer) {
-                            Icon(
-                                imageVector = Icons.Rounded.Timer,
-                                contentDescription = "Timer",
-                                tint = if (playbackState.sleepTimerActive) Color(0xFFF472B6) else Color.White
-                            )
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Edit Lagu, Cover & Lirik") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Edit, contentDescription = null)
+                        },
+                        onClick = {
+                            showMoreMenu = false
+                            onEditSong(song)
                         }
-                        IconButton(onClick = { onEditSong(song) }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = "Edit Lagu",
-                                tint = Color.White
-                            )
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Timer Pemutar Musik") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Timer, contentDescription = null)
+                        },
+                        onClick = {
+                            showMoreMenu = false
+                            onOpenTimer()
                         }
-                    }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Album Art or Lyrics
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!showLyrics) {
+                AlbumArtImage(
+                    song = song,
+                    loadBitmap = loadCoverBitmap,
+                    modifier = Modifier
+                        .fillMaxWidth(if (showDismissButton) 0.9f else 0.72f)
+                        .aspectRatio(1f)
+                        .shadow(18.dp, RoundedCornerShape(26.dp)),
+                    cornerRadius = 26.dp,
+                    maxSizePx = 900,
+                    iconSize = 80.dp
+                )
+            } else {
+                LyricsViewer(
+                    song = song,
+                    positionMs = playbackState.positionMs,
+                    onEditClick = { onEditSong(song) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Title + Artist + White Circular Heart Button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = song.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = song.artist,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            GlassCircleSurface(
+                strong = true,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .clickable { onToggleFavorite(song.id) }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = if (isFavorite) "Hapus dari Favorit" else "Tambah ke Favorit",
+                        tint = if (isFavorite) Color(0xFFEC4899) else extras.start,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Progress Slider
+        val duration = playbackState.durationMs.coerceAtLeast(1L).toFloat()
+        val currentPos = if (isDraggingSlider) dragValue else playbackState.positionMs.toFloat()
+
+        Slider(
+            value = currentPos.coerceIn(0f, duration),
+            onValueChange = {
+                isDraggingSlider = true
+                dragValue = it
+            },
+            onValueChangeFinished = {
+                isDraggingSlider = false
+                onSeekTo(dragValue.toLong())
+            },
+            valueRange = 0f..duration,
+            colors = SliderDefaults.colors(
+                thumbColor = Color(0xFFF472B6),
+                activeTrackColor = Color(0xFFF472B6),
+                inactiveTrackColor = Color.White.copy(alpha = 0.28f)
+            )
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = formatDuration(currentPos.toLong()),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.85f)
+            )
+            Text(
+                text = formatDuration(playbackState.durationMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.85f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Main Controls
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onToggleShuffle) {
+                Icon(
+                    imageVector = Icons.Rounded.Shuffle,
+                    contentDescription = "Acak",
+                    tint = if (playbackState.isShuffle) Color.White else Color.White.copy(alpha = 0.65f)
+                )
+            }
+            IconButton(
+                onClick = onSkipPrevious,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipPrevious,
+                    contentDescription = "Sebelumnya",
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+            GlassCircleSurface(
+                strong = true,
+                modifier = Modifier
+                    .size(if (showDismissButton) 70.dp else 58.dp)
+                    .shadow(12.dp, CircleShape)
+                    .clip(CircleShape)
+                    .clickable(onClick = onTogglePlayPause)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (playbackState.isPlaying) "Jeda" else "Putar",
+                        tint = extras.start,
+                        modifier = Modifier.size(if (showDismissButton) 36.dp else 30.dp)
+                    )
+                }
+            }
+            IconButton(
+                onClick = onSkipNext,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = "Berikutnya",
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+            IconButton(onClick = onCycleRepeat) {
+                Icon(
+                    imageVector = if (playbackState.repeatMode == RepeatMode.ONE) {
+                        Icons.Rounded.RepeatOne
+                    } else {
+                        Icons.Rounded.Repeat
+                    },
+                    contentDescription = "Ulangi",
+                    tint = if (playbackState.repeatMode != RepeatMode.OFF) Color.White else Color.White.copy(alpha = 0.65f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Bottom Glass Action Dock
+        GlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 20.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { showLyrics = !showLyrics }) {
+                    Icon(
+                        imageVector = if (showLyrics) Icons.Rounded.Album else Icons.Rounded.Article,
+                        contentDescription = if (showLyrics) "Cover" else "Lirik",
+                        tint = if (showLyrics) Color(0xFFF472B6) else Color.White
+                    )
+                }
+                IconButton(onClick = { onAddToPlaylist(song) }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        contentDescription = "Tambah ke Playlist",
+                        tint = Color.White
+                    )
+                }
+                IconButton(onClick = onOpenTimer) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = "Timer",
+                        tint = if (playbackState.sleepTimerActive) Color(0xFFF472B6) else Color.White
+                    )
+                }
+                IconButton(onClick = { onEditSong(song) }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Edit Lagu",
+                        tint = Color.White
+                    )
                 }
             }
         }
