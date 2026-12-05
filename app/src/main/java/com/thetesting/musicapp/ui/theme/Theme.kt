@@ -20,7 +20,8 @@ data class ThemeGradientPalette(
     val bgMid: Color = Color(0xFF0B0F17),
     val bgBottom: Color = Color(0xFF0B0F17),
     val orbPrimary: Color = Color(0xFF8B5CF6),
-    val orbSecondary: Color = Color(0xFFEC4899)
+    val orbSecondary: Color = Color(0xFFEC4899),
+    val isY2kHolographic: Boolean = false
 )
 
 val LocalThemeExtras = staticCompositionLocalOf {
@@ -199,6 +200,35 @@ fun paletteForTheme(themeId: AppThemeId): Pair<ColorScheme, ThemeGradientPalette
             bgBottom = Color(0xFF1F130B),
             orbPrimary = Color(0xFFF472B6),
             orbSecondary = Color(0xFFFBBF24)
+        )
+
+        AppThemeId.Y2K_CHROME -> darkColorScheme(
+            primary = Color(0xFFE2E8F0),
+            onPrimary = Color(0xFF06070B),
+            primaryContainer = Color(0xFF1E2436),
+            onPrimaryContainer = Color(0xFFF8FAFC),
+            secondary = Color(0xFF67E8F9),
+            onSecondary = Color(0xFF06070B),
+            tertiary = Color(0xFFA78BFA),
+            background = Color(0xFF06070B),
+            onBackground = Color(0xFFF8FAFC),
+            surface = Color(0xCC0D111C),
+            onSurface = Color(0xFFF8FAFC),
+            surfaceVariant = Color(0xFF161B2B),
+            onSurfaceVariant = Color(0xFFCBD5E1),
+            error = Color(0xFFF472B6),
+            onError = Color(0xFF06070B)
+        ) to ThemeGradientPalette(
+            start = Color(0xFF67E8F9),
+            end = Color(0xFFA78BFA),
+            isLight = false,
+            isGlassTheme = true,
+            bgTop = Color(0xFF07080E),
+            bgMid = Color(0xFF0B0E18),
+            bgBottom = Color(0xFF06070B),
+            orbPrimary = Color(0xFF67E8F9),
+            orbSecondary = Color(0xFFF472B6),
+            isY2kHolographic = true
         )
 
         AppThemeId.MINIMAL_LIGHT -> lightColorScheme(

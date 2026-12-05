@@ -11,6 +11,7 @@ enum class AppThemeId(
     GLASS_AURORA("Glass Aurora", "Gradasi malam biru-ungu estetik"),
     SUNSET_BOLD("Sunset Bold", "Hangat oranye-pink penuh energi"),
     ROSE_VELVET("Rose Velvet", "Mewah gelap dengan sentuhan rose gold"),
+    Y2K_CHROME("Y2K Chrome", "Hitam obsidian, kilau hologram & efek kaca futuristik"),
     MINIMAL_LIGHT("Minimal Clean", "Putih bersih cerah dan fokus", isLight = true)
 }
 

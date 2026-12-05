@@ -128,19 +128,33 @@ fun ThemeScreen(
                             modifier = Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(scheme.background),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(Brush.linearGradient(listOf(gradient.start, gradient.end)))
+                            val swatchStops = if (gradient.isY2kHolographic) {
+                                listOf(
+                                    Color(0xFFF8FAFC),
+                                    Color(0xFF67E8F9),
+                                    Color(0xFFA78BFA),
+                                    Color(0xFFF472B6),
+                                    Color(0xFFFDE68A)
                                 )
+                            } else {
+                                listOf(gradient.start, gradient.end)
+                            }
+                            Surface(
+                                modifier = Modifier.size(48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                color = scheme.background,
+                                border = if (gradient.isY2kHolographic) {
+                                    BorderStroke(1.dp, Brush.linearGradient(swatchStops))
+                                } else null
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.linearGradient(swatchStops))
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
