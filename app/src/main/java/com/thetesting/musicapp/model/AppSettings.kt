@@ -80,11 +80,23 @@ data class EarphoneSettings(
     val doubleTapNextTrack: Boolean = true
 )
 
+enum class CoverShapeStyle(
+    val displayName: String
+) {
+    ROUNDED_SQUARE("Kotak Membulat"),
+    CIRCLE("Bulat Penuh"),
+    VINYL_DISC("Piringan Vinyl"),
+    HEXAGON("Segi Enam"),
+    ARCH("Kubah / Arch"),
+    DIAMOND("Belah Ketupat")
+}
+
 data class AppAppearanceSettings(
     val themeId: AppThemeId = AppThemeId.DREAMY_GLASS,
     val navBarStyleId: NavBarStyleId = NavBarStyleId.FLOATING_DETACHED,
     val lockscreenOverlayEnabled: Boolean = false,
-    val dynamicIslandOverlayEnabled: Boolean = true
+    val dynamicIslandOverlayEnabled: Boolean = true,
+    val coverShapeStyle: CoverShapeStyle = CoverShapeStyle.ROUNDED_SQUARE
 )
 
 data class AudioFilterSettings(

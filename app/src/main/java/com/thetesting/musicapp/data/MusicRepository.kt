@@ -13,6 +13,7 @@ import com.thetesting.musicapp.model.AppThemeId
 import com.thetesting.musicapp.model.AudioFilterSettings
 import com.thetesting.musicapp.model.AudioQualityMode
 import com.thetesting.musicapp.model.CollectionsData
+import com.thetesting.musicapp.model.CoverShapeStyle
 import com.thetesting.musicapp.model.EarphoneSettings
 import com.thetesting.musicapp.model.EqPreset
 import com.thetesting.musicapp.model.NavBarStyleId
@@ -244,11 +245,14 @@ class MusicRepository(private val context: Context) {
             }
             val navStyle = NavBarStyleId.entries.find { it.name == obj.optString("navBarStyleId") }
                 ?: NavBarStyleId.FLOATING_DETACHED
+            val coverShape = CoverShapeStyle.entries.find { it.name == obj.optString("coverShapeStyle") }
+                ?: CoverShapeStyle.ROUNDED_SQUARE
             AppAppearanceSettings(
                 themeId = theme,
                 navBarStyleId = navStyle,
                 lockscreenOverlayEnabled = obj.optBoolean("lockscreenOverlayEnabled", false),
-                dynamicIslandOverlayEnabled = obj.optBoolean("dynamicIslandOverlayEnabled", true)
+                dynamicIslandOverlayEnabled = obj.optBoolean("dynamicIslandOverlayEnabled", true),
+                coverShapeStyle = coverShape
             )
         } catch (_: Exception) {
             AppAppearanceSettings()
@@ -262,6 +266,7 @@ class MusicRepository(private val context: Context) {
             put("navBarStyleId", settings.navBarStyleId.name)
             put("lockscreenOverlayEnabled", settings.lockscreenOverlayEnabled)
             put("dynamicIslandOverlayEnabled", settings.dynamicIslandOverlayEnabled)
+            put("coverShapeStyle", settings.coverShapeStyle.name)
         }
         appearanceFile.writeText(obj.toString())
     }

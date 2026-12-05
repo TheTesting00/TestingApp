@@ -463,6 +463,8 @@ class MainActivity : ComponentActivity() {
                                         NowPlayingContent(
                                             playbackState = playbackState,
                                             isFavorite = activeSong.id in favoriteIds,
+                                            coverShapeStyle = appearance.coverShapeStyle,
+                                            onSelectCoverShape = vm::selectCoverShape,
                                             showDismissButton = false,
                                             onDismiss = {},
                                             onTogglePlayPause = vm::togglePlayPause,
@@ -577,6 +579,8 @@ class MainActivity : ComponentActivity() {
                     NowPlayingScreen(
                         playbackState = playbackState,
                         isFavorite = activeSong.id in favoriteIds,
+                        coverShapeStyle = appearance.coverShapeStyle,
+                        onSelectCoverShape = vm::selectCoverShape,
                         onDismiss = { showNowPlaying = false },
                         onTogglePlayPause = vm::togglePlayPause,
                         onSeekTo = vm::seekTo,

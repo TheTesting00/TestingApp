@@ -16,6 +16,7 @@ import com.thetesting.musicapp.model.AppThemeId
 import com.thetesting.musicapp.model.AudioFilterSettings
 import com.thetesting.musicapp.model.AudioQualityMode
 import com.thetesting.musicapp.model.CollectionsData
+import com.thetesting.musicapp.model.CoverShapeStyle
 import com.thetesting.musicapp.model.EarphoneSettings
 import com.thetesting.musicapp.model.EarphoneStatus
 import com.thetesting.musicapp.model.EqPreset
@@ -223,6 +224,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _appearance.value = updated
         viewModelScope.launch { repository.saveAppearanceSettings(updated) }
         _statusMessage.value = "Gaya navigasi ${styleId.displayName} diterapkan"
+    }
+
+    fun selectCoverShape(shape: CoverShapeStyle) {
+        val updated = _appearance.value.copy(coverShapeStyle = shape)
+        _appearance.value = updated
+        viewModelScope.launch { repository.saveAppearanceSettings(updated) }
+        _statusMessage.value = "Bentuk cover: ${shape.displayName}"
     }
 
     fun setLockscreenOverlayEnabled(enabled: Boolean) {
